@@ -1,0 +1,73 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>QUBEE</title>
+<style>
+:root{--a:#4c1d95;--bg:#f7f6ff}body{margin:0;font:16px/1.5 system-ui;background:var(--bg);color:#1c1440}
+body.owner{--a:#1d3fae}body.customer{--a:#6d28d9}
+header{background:var(--a);color:#fff;padding:16px;border-bottom:5px solid #f59e0b;font-size:22px;font-weight:800}
+body.customer header{border-color:#e11d74}
+main{max-width:520px;margin:auto;padding:16px}
+input,select,button{font:inherit;padding:12px;border-radius:10px;border:1px solid #c9c3e6;margin:4px 0;box-sizing:border-box}
+input,main>select{width:100%}button{background:var(--a);color:#fff;border:0;cursor:pointer}
+.row{background:#fff;border-left:4px solid var(--a);padding:12px;margin:8px 0}.n{font-size:40px;font-weight:800;display:block}
+</style>
+<header>QUBEE</header><main><p id="msg" role="alert"></p><div id="app">Loading…</div></main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+const URL_='YOUR_SUPABASE_URL', KEY='YOUR_SUPABASE_ANON_KEY';
+const app=document.getElementById('app'), msg=document.getElementById('msg');
+if(URL_.startsWith('YOUR'))app.textContent='Add your Supabase URL and anon key in index.html (see README).';
+else start();
+function start(){
+const db=supabase.createClient(URL_,KEY), told=new Set();
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const btn=(label,act,id,extra='')=>`<button data-a="${act}" data-id="${id}" data-x="${extra}">${label}</button> `;
+const ok=r=>{if(r.error)throw r.error;return r.data};
+let run=0;
+async function render(){
+ const me=++run;
+ try{
+  const {data:{session}}=await db.auth.getSession();
+  if(!session){document.body.className='';app.innerHTML=`<h2>Log in or sign up</h2>
+   <input id="em" type="email" placeholder="Email" aria-label="Email"><input id="pw" type="password" placeholder="Password (8+ characters)" aria-label="Password">
+   ${btn('Log in','login')}<hr>${btn('Sign up as customer','signup','customer')}${btn('Sign up as business','signup','owner')}`;return}
+  const uid=session.user.id, p=ok(await db.from('profiles').select().eq('id',uid).single());
+  const bs=ok(await db.from('businesses').select().order('name'));
+  const today=new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Kolkata'});
+  const ts=ok(await db.from('tokens').select().eq('day',today).order('number'));
+  let h=btn('Log out','logout')+btn('Turn on alerts','alerts');
+  if(p.is_admin){h+='<h2>Approvals</h2>';const w=bs.filter(b=>b.status==='pending');
+   h+=w.map(b=>`<div class="row">${esc(b.name)} (${b.category})<br>${btn('Approve','review',b.id,'approved')}${btn('Reject','review',b.id,'rejected')}</div>`).join('')||'<p>Nothing to review.</p>'}
+  else if(p.role==='owner'){const b=bs.find(x=>x.owner===uid);
+   if(!b)h+=`<h2>Register your business</h2><input id="bn" placeholder="Business name" aria-label="Business name"><select id="bc"><option>Clinic<option>Salon<option>Diagnostics<option>Restaurant<option>Bank<option>Other</select>${btn('Send for approval','register')}`;
+   else if(b.status!=='approved')h+=`<h2>${esc(b.name)}</h2><p>Status: ${b.status}</p>`;
+   else{const q=ts.filter(t=>t.business_id===b.id&&['waiting','serving','held'].includes(t.status));
+    h+=`<h2>${esc(b.name)}</h2>${btn('Call next','next',b.id)}${btn('New walk-in token','book',b.id)}`;
+    h+=q.map(t=>`<div class="row"><span class="n">${t.number}</span>${t.status}<br>${btn('Complete','set',t.id,'done')}${btn('Skip','set',t.id,'skipped')}${t.status==='held'?btn('Resume','set',t.id,'waiting'):btn('Hold','set',t.id,'held')}${btn('Cancel','set',t.id,'cancelled')}</div>`).join('')||'<p>No one is waiting.</p>'}}
+  else{h+='<h2>My tokens today</h2>';const mine=ts.filter(t=>t.customer_id===uid);
+   for(const t of mine){const live=['waiting','serving','held'].includes(t.status), n=live?ok(await db.rpc('ahead',{t:t.id})):0;
+    if(t.status==='serving'&&!told.has(t.id)&&window.Notification?.permission==='granted'){told.add(t.id);try{new Notification('QUBEE: token '+t.number+', it is your turn')}catch{}}
+    h+=`<div class="row">${esc(bs.find(b=>b.id===t.business_id)?.name||'')}<span class="n">${t.number}</span>${t.status}${t.status==='waiting'?`, ${n} ahead, about ${n*10} min`:''}<br>${live?btn('Cancel token','set',t.id,'cancelled'):''}</div>`}
+   if(!mine.length)h+='<p>No tokens yet. Book one below.</p>';
+   h+='<h2>Businesses</h2>'+(bs.filter(b=>b.status==='approved').map(b=>`<div class="row"><b>${esc(b.name)}</b><br>${b.category}<br>${btn('Book token','book',b.id)}</div>`).join('')||'<p>No approved businesses yet.</p>')}
+  if(me===run){document.body.className=p.role;app.innerHTML=h}
+ }catch(e){msg.textContent=e.message}
+}
+app.onclick=async e=>{const el=e.target.closest('button');if(!el)return;
+ const {a,id,x}=el.dataset, v=i=>document.getElementById(i).value;msg.textContent='';el.disabled=true;
+ try{
+  if(a==='login')ok(await db.auth.signInWithPassword({email:v('em'),password:v('pw')}));
+  if(a==='signup'){const d=ok(await db.auth.signUp({email:v('em'),password:v('pw'),options:{data:{role:id}}}));if(!d.session)msg.textContent='Check your email to confirm, then log in.'}
+  if(a==='logout')ok(await db.auth.signOut());
+  if(a==='alerts')msg.textContent=window.Notification?'Alerts: '+await Notification.requestPermission():'This browser has no alerts.';
+  if(a==='register')ok(await db.from('businesses').insert({name:v('bn').trim(),category:v('bc')}));
+  if(a==='review')ok(await db.from('businesses').update({status:x}).eq('id',id));
+  if(a==='book')ok(await db.rpc('book',{b:id}));
+  if(a==='next')ok(await db.rpc('call_next',{b:id}));
+  if(a==='set')ok(await db.rpc('set_status',{t:+id,s:x}));
+  if(!['signup','login','alerts'].includes(a)||a==='login')await render();
+ }catch(err){msg.textContent=err.message}
+ el.disabled=false};
+db.auth.onAuthStateChange(()=>setTimeout(render));
+db.channel('q').on('postgres_changes',{event:'*',schema:'public',table:'tokens'},render).subscribe();
+setInterval(()=>{if(document.activeElement.tagName!=='INPUT'&&document.querySelector('.row'))render()},10000);
+}
+</script></html>
