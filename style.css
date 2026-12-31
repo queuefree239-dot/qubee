@@ -1,0 +1,25 @@
+@import url('https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&family=Mukta:wght@400;600&display=swap');
+:root{--a:#4c1d95;--b:#2a1066;--hi:#f59e0b;--bg:#f4f2fc}
+body{--a:#4c1d95}
+body.owner{--a:#1d3fae;--b:#0f2167}
+body.customer{--a:#6d28d9;--b:#3b0f8f;--hi:#e11d74}
+body{font-family:Mukta,system-ui,sans-serif;font-size:17px;background:var(--bg);min-height:100vh}
+header,body.customer header{background:linear-gradient(120deg,var(--b),var(--a));font:800 28px 'Baloo 2',system-ui,sans-serif;padding:18px 20px;border:0;border-bottom:6px solid var(--hi);border-radius:0 0 24px 24px}
+main{padding:16px 16px 40px}
+h2{font-family:'Baloo 2',system-ui,sans-serif;font-size:24px;margin:22px 0 10px}
+input,main select{width:100%;min-height:50px;background:#fff;color:#1c1440;border:1.5px solid #cfc8ec;border-radius:14px;margin:6px 0}
+button{min-height:46px;padding:10px 18px;font-weight:600;border-radius:14px;margin:4px 2px}
+button:active{transform:scale(.97)}
+button:disabled{opacity:.5}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--hi);outline-offset:2px}
+button[data-a=logout],button[data-a=alerts],button[data-x=held],button[data-x=skipped],button[data-x=waiting]{background:#fff;color:var(--a);border:1.5px solid var(--a)}
+button[data-x=done],button[data-x=approved]{background:#0f7a45}
+button[data-x=cancelled],button[data-x=rejected]{background:#fff;color:#b4232f;border:1.5px solid #b4232f}
+button[data-a=next]{display:block;width:100%;min-height:64px;font-size:22px}
+button[data-a=login]{width:100%}
+button[data-a=signup]{width:100%;background:#fff;color:var(--a);border:1.5px solid var(--a)}
+hr{border:0;border-top:1px solid #d8d2f0;margin:18px 0}
+.row{border:1px solid #e4dff5;border-left:8px solid var(--a);border-radius:18px;padding:16px;margin:12px 0}
+.row b{font-size:20px}
+.n{font:800 60px/1.1 'Baloo 2',system-ui,sans-serif;color:var(--a)}
+#msg:not(:empty){background:#fff6e0;border:1px solid var(--hi);border-radius:12px;padding:10px 14px}
