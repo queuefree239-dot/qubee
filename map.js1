@@ -1,0 +1,63 @@
+(()=>{
+const db=supabase.createClient(URL_,KEY), C='https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/';
+document.head.insertAdjacentHTML('beforeend',`<link rel="stylesheet" href="${C}leaflet.min.css">`);
+const lib=document.createElement('script');lib.src=C+'leaflet.min.js';document.head.append(lib);
+const box=document.createElement('section');document.querySelector('main').append(box);
+const el=(tag,text,parent,cls)=>{const e=document.createElement(tag);e.textContent=text;if(cls)e.className=cls;parent.append(e);return e};
+let who=null,map,screen,bar,note;
+const here=()=>new Promise((ok,no)=>navigator.geolocation?navigator.geolocation.getCurrentPosition(p=>ok([p.coords.latitude,p.coords.longitude]),no,{enableHighAccuracy:true,timeout:15000}):no());
+const km=(a,b)=>{const r=Math.PI/180,x=Math.sin((b[0]-a[0])*r/2)**2+Math.cos(a[0]*r)*Math.cos(b[0]*r)*Math.sin((b[1]-a[1])*r/2)**2;return 12742*Math.asin(Math.sqrt(x))};
+function close(){if(map)map.remove();if(screen)screen.remove();map=screen=null}
+function open(center,zoom){
+ close();
+ screen=el('div','',document.body);screen.style.cssText='position:fixed;inset:0;z-index:100;background:#fff;display:flex;flex-direction:column';
+ el('button','Close map',screen).onclick=close;
+ const d=el('div','',screen);d.style.cssText='flex:1;min-height:0';
+ bar=el('div','',screen);bar.style.cssText='padding:10px 16px;max-height:40%;overflow:auto';
+ map=L.map(d).setView(center,zoom);
+ L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,detectRetina:true,attribution:'&copy; OpenStreetMap contributors'}).addTo(map);
+}
+const dot=(at,color)=>L.circleMarker(at,{radius:12,color:'#fff',weight:3,fillColor:color,fillOpacity:1}).addTo(map);
+function card(b,parent){
+ const row=el('div','',parent,'row');el('b',b.name,row);el('p',`${b.category}, ${b.d.toFixed(1)} km away (straight line)`,row);
+ el('button','Directions',row).onclick=()=>window.open(`https://www.google.com/maps/dir/?api=1&destination=${b.lat},${b.lng}`,'_blank','noopener');
+ el('button','Book token',row).onclick=async e=>{e.target.disabled=true;const x=await db.rpc('book',{b:b.id});e.target.textContent=x.error?x.error.message:'Token booked'};
+}
+async function nearby(){
+ note.textContent='Finding you…';
+ let me;try{me=await here()}catch{note.textContent='Allow location access in your browser, then try again.';return}
+ const r=await db.from('businesses').select().eq('status','approved').not('lat','is',null);
+ if(r.error){note.textContent=r.error.message;return}
+ const bs=r.data.map(b=>({...b,d:km(me,[b.lat,b.lng])})).sort((a,b)=>a.d-b.d);
+ note.textContent='';
+ open(me,14);dot(me,'#1d4ed8').bindTooltip('You');
+ if(!bs.length)el('p','No business has added its location yet.',bar);
+ for(const b of bs)dot([b.lat,b.lng],'#e11d74').on('click',()=>{bar.textContent='';card(b,bar)});
+ if(bs.length)card(bs[0],bar);
+}
+async function pick(){
+ note.textContent='Finding you…';
+ let at=[20.59,78.96],zoom=4;try{at=await here();zoom=18}catch{}
+ note.textContent='';open(at,zoom);let spot,pin;
+ const msg=el('p','Tap the map on your business, then save.',bar);
+ map.on('click',e=>{spot=e.latlng.wrap();if(pin)pin.setLatLng(spot);else pin=dot(spot,'#e11d74')});
+ el('button','Save location',bar).onclick=async()=>{
+  if(!spot){msg.textContent='Tap the map first.';return}
+  const x=await db.rpc('set_location',{a:spot.lat,o:spot.lng});
+  msg.textContent=x.error?x.error.message:'Location saved.';
+ };
+}
+async function check(){
+ const {data:{session}}=await db.auth.getSession(), id=session?.user.id||'';
+ if(id===who)return;who=id;box.textContent='';close();
+ if(!id)return;
+ const p=await db.from('profiles').select().eq('id',id).single();
+ if(p.error){who=null;return}
+ if(p.data.is_admin)return;
+ const owner=p.data.role==='owner';
+ el('h2',owner?'Business location':'Near you',box);
+ el('button',owner?'Set location on map':'Show nearby businesses',box).onclick=()=>window.L?(owner?pick():nearby()):note.textContent='Map is still loading. Try again.';
+ note=el('p','',box);
+}
+setInterval(check,2000);
+})();
