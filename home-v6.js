@@ -15,6 +15,7 @@ html.dark body.customer{background:#120d1f;color:#f1edff}html.dark body.customer
 html.dark body.customer :is(#home .svc,#home .tile){color:#f1edff}
 html.dark body.customer :is(.top b,#home nav button,#home .link){color:#d9ccff}html.dark body.customer #home nav button[aria-current=true]{color:#fff}html.dark body.customer #home .mi[data-v=logout]{color:#ff8b8b}
 .me .dp,.me .pp{width:96px}.me .face.av,.me .big-av{width:96px!important;height:96px!important;font-size:38px}html.dark body.customer #home .tile{background:#1e1733}
+.shop img.own,#ov img.own{width:32px;height:32px;border-radius:50%;object-fit:cover;vertical-align:middle;margin-right:8px}
 .hd{display:flex;justify-content:space-between;align-items:center}#home .link{background:none;color:#5b25b5;border:0}
 .strip{display:flex;gap:12px;overflow-x:auto;padding-bottom:6px}
 #home .svc{flex:none;background:none;color:#1c1440;display:flex;flex-direction:column;align-items:center;gap:6px;padding:0;font-size:14px}
@@ -51,7 +52,8 @@ async function list(){
 const face=()=>photo?`<img src="${esc(photo)}" alt="">`:esc((email[0]||'Q').toUpperCase());
 const cam='<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>';
 const pic=x=>x.photo?`<img src="${esc(x.photo)}" alt="" loading="lazy">`:`<div class="noimg">${esc(x.name[0])}</div>`;
-const card=x=>`<div class="shop">${pic(x)}<b>${esc(x.name)}</b><small>${esc(x.address||x.category)}</small>${b('view',x.id,'Details & reviews')}${b('book',x.id,'Book token')}</div>`;
+const own=x=>x.owner_photo?`<img class="own" src="${esc(x.owner_photo)}" alt="Owner" loading="lazy">`:'';
+const card=x=>`<div class="shop">${pic(x)}<b>${own(x)}${esc(x.name)}</b><small>${esc(x.address||x.category)}</small>${b('view',x.id,'Details & reviews')}${b('book',x.id,'Book token')}</div>`;
 async function offers(){
  const r=await db.from('businesses').select().eq('status','approved').not('offer','is',null);if(r.error)throw r.error;
  return r.data.map(x=>`<div class="offer"><div><small>${esc(x.name)}</small><h3>${esc(x.offer)}</h3>${b('book',x.id,'Book now')}</div>${pic(x)}</div>`).join('');
@@ -237,7 +239,7 @@ async function view(id){
  let stars=mine?.rating||0;
  document.getElementById('ov')?.remove();
  const o=document.createElement('div');o.id='ov';
- o.innerHTML=`<div><button data-k="close">Back</button>${gal(x.photos)}<h2>${esc(x.name)}</h2><p>${avg?`★ ${avg} (${list.length})`:'No ratings yet'}<br>${esc(x.category)}<br>${esc(x.address||'')}</p>
+ o.innerHTML=`<div><button data-k="close">Back</button>${gal(x.photos)}<h2>${own(x)}${esc(x.name)}</h2><p>${avg?`★ ${avg} (${list.length})`:'No ratings yet'}<br>${esc(x.category)}<br>${esc(x.address||'')}</p>
  ${x.phone?`<p><a href="tel:${esc(x.phone)}">Call ${esc(x.phone)}</a></p>`:''}
  ${x.lat!=null?`<div class="mp"></div><p><a target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${x.lat},${x.lng}">Get directions</a></p>`:''}
  <button data-k="book">Book token</button><h2>Your rating</h2>${[1,2,3,4,5].map(n=>`<button class="star" data-s="${n}" aria-label="${n} stars">☆</button>`).join('')}

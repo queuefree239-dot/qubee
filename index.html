@@ -43,6 +43,7 @@ window.setAvatar=async file=>{
  ok(await db.storage.from('photos').upload(path,blob,{contentType:'image/jpeg'}));
  const url=db.storage.from('photos').getPublicUrl(path).data.publicUrl;
  ok(await db.auth.updateUser({data:{avatar:url}}));
+ if(document.body.classList.contains('owner'))ok(await db.rpc('set_owner_photo',{url}));
  return url;
 };
 app.onchange=async e=>{if(e.target.id!=='avf'||!e.target.files[0])return;msg.textContent='Saving photo…';
@@ -113,4 +114,4 @@ db.auth.onAuthStateChange(()=>setTimeout(render));
 db.channel('q').on('postgres_changes',{event:'*',schema:'public',table:'tokens'},render).subscribe();
 setInterval(()=>{if(document.activeElement.tagName!=='INPUT'&&document.querySelector('.row'))render()},10000);
 }
-</script><script src="map.js"></script><script src="home-v6.js"></script></html>
+</script><script src="map.js"></script><script src="home-v6.js?v=4"></script></html>
