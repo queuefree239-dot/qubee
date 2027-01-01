@@ -80,7 +80,7 @@ async function render(){
   let h=btn('Log out','logout')+btn('Turn on alerts','alerts'),dash=false;
   if(p.is_admin){h+='<h2>Approvals</h2>';const w=bs.filter(b=>b.status==='pending');
    h+=w.map(b=>`<div class="row">${esc(b.name)} (${b.category})<br>${btn('Approve','review',b.id,'approved')}${btn('Reject','review',b.id,'rejected')}</div>`).join('')||'<p>Nothing to review.</p>'}
-  else if(p.role==='owner'){const b=bs.find(x=>x.owner===uid);
+  else if(p.role==='owner'){const b=bs.find(x=>x.owner===uid&&x.id===localStorage.getItem('biz'))||bs.find(x=>x.owner===uid);
    if(!b)h+=`<h2>Register your business</h2><input id="bn" placeholder="Business name" aria-label="Business name"><select id="bc"><option>Clinic<option>Salon<option>Diagnostics<option>Restaurant<option>Bank<option>Other</select>${btn('Send for approval','register')}`;
    else if(b.status!=='approved')h+=`<h2>${esc(b.name)}</h2><p>Status: ${b.status}</p>`;
    else{dash=true;h=dashboard(b,ts.filter(t=>t.business_id===b.id),session.user.email,session.user.user_metadata?.avatar)}}
