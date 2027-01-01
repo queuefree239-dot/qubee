@@ -17,6 +17,7 @@ body.dash main{max-width:1200px;padding-bottom:100px}
 .onav{position:fixed;left:0;right:0;bottom:0;display:flex;justify-content:space-around;background:#1d3fae;padding:6px 6px calc(6px + env(safe-area-inset-bottom));z-index:10}
 .onav button{flex:1;background:transparent;color:#fff;border:0;font-size:14px}.onav button[aria-current=true]{background:#fff;color:#1d3fae}
 @media(min-width:900px){body.dash{padding-left:120px}body.dash main{padding-bottom:40px}.onav{top:0;right:auto;width:120px;flex-direction:column;justify-content:flex-start;padding-top:90px;gap:8px}.onav button{flex:none}}
+img.mini{display:block;width:36px;height:36px;border-radius:50%;object-fit:cover;margin:0 auto 2px}img.face{display:block;width:120px;height:120px;border-radius:50%;object-fit:cover}
 main[data-otab=home]>#shop,main[data-otab=offer]>#shop,main[data-otab=notify]>#shop{display:none}
 </style>
 <header>QUBEE</header><main><p id="msg" role="alert"></p><div id="app">Loading…</div></main>
@@ -32,15 +33,28 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const btn=(label,act,id,extra='')=>`<button data-a="${act}" data-id="${id}" data-x="${extra}">${label}</button> `;
 const ok=r=>{if(r.error)throw r.error;return r.data};
 let run=0,otab='home';
-function dashboard(b,all,email){
+window.setAvatar=async file=>{
+ const {data:{session}}=await db.auth.getSession();
+ const img=await createImageBitmap(file),side=Math.min(img.width,img.height),c=document.createElement('canvas');c.width=c.height=400;
+ c.getContext('2d').drawImage(img,(img.width-side)/2,(img.height-side)/2,side,side,0,0,400,400);
+ const blob=await new Promise(r=>c.toBlob(r,'image/jpeg',.8)),path=`${session.user.id}/avatar-${Date.now()}.jpg`;
+ ok(await db.storage.from('photos').upload(path,blob,{contentType:'image/jpeg'}));
+ const url=db.storage.from('photos').getPublicUrl(path).data.publicUrl;
+ ok(await db.auth.updateUser({data:{avatar:url}}));
+ return url;
+};
+app.onchange=async e=>{if(e.target.id!=='avf'||!e.target.files[0])return;msg.textContent='Saving photo…';
+ try{await setAvatar(e.target.files[0]);msg.textContent='Photo saved.';await render()}catch(err){msg.textContent=err.message}};
+function dashboard(b,all,email,photo){
+ const face=cls=>photo?`<img class="${cls}" src="${esc(photo)}" alt="">`:'';
  const by=s=>all.filter(t=>t.status===s), waiting=by('waiting'), serving=by('serving'), held=by('held'), done=by('done');
  const row=t=>`<div class="row"><span class="n">${t.number}</span>${t.status}<br>${btn('Complete','set',t.id,'done')}${btn('Skip','set',t.id,'skipped')}${t.status==='held'?btn('Resume','set',t.id,'waiting'):btn('Hold','set',t.id,'held')}${btn('Cancel','set',t.id,'cancelled')}</div>`;
  const card=(title,num,body)=>`<section class="card"><h3>${title}</h3><span class="big">${num}</span>${body}</section>`;
- const nav=`<nav class="onav" aria-label="Main">${[['notify','Notification'],['offer','Offer'],['profile','Profile']].map(([k,l])=>`<button data-a="otab" data-id="${k}" aria-current="${otab===k}">${l}</button>`).join('')}</nav>`;
+ const nav=`<nav class="onav" aria-label="Main">${[['notify','Notification'],['offer','Offer'],['profile','Profile']].map(([k,l])=>`<button data-a="otab" data-id="${k}" aria-current="${otab===k}">${k==='profile'?face('mini'):''}${l}</button>`).join('')}</nav>`;
  const back=`<button data-a="otab" data-id="home">← Dashboard</button>`;
  if(otab==='notify')return nav+back+`<h2>Notification</h2><p>${waiting.length} waiting right now.</p>${btn('Turn on alerts','alerts')}`;
  if(otab==='offer')return nav+back+`<h2>Offer</h2><div class="card">${b.offer?esc(b.offer):'No offer yet.'}</div>${btn('Change offer','editbiz')}`;
- if(otab==='profile')return nav+back+`<h2>Profile</h2><p>${esc(email)}</p>${btn('Log out','logout')}`;
+ if(otab==='profile')return nav+back+`<h2>Profile</h2>${face('face')}<p>${esc(email)}</p><label>Add or change my photo<input id="avf" type="file" accept="image/*"></label>${btn('Log out','logout')}`;
  const steps=[['Business approved',true],['Phone number',b.phone],['Address',b.address],['Photos',b.photos?.length],['Map location',b.lat!=null],['Offer',b.offer]];
  const total=done.length+waiting.length+serving.length+held.length, pct=total?Math.round(done.length*100/total):0;
  return nav+`<h2>${esc(b.name)}</h2>${btn('Call next','next',b.id)}${btn('New walk-in token','book',b.id)}
@@ -66,7 +80,7 @@ async function render(){
   else if(p.role==='owner'){const b=bs.find(x=>x.owner===uid);
    if(!b)h+=`<h2>Register your business</h2><input id="bn" placeholder="Business name" aria-label="Business name"><select id="bc"><option>Clinic<option>Salon<option>Diagnostics<option>Restaurant<option>Bank<option>Other</select>${btn('Send for approval','register')}`;
    else if(b.status!=='approved')h+=`<h2>${esc(b.name)}</h2><p>Status: ${b.status}</p>`;
-   else{dash=true;h=dashboard(b,ts.filter(t=>t.business_id===b.id),session.user.email)}}
+   else{dash=true;h=dashboard(b,ts.filter(t=>t.business_id===b.id),session.user.email,session.user.user_metadata?.avatar)}}
   else{h+='<h2>My tokens today</h2>';const mine=ts.filter(t=>t.customer_id===uid);
    for(const t of mine){const live=['waiting','serving','held'].includes(t.status), n=live?ok(await db.rpc('ahead',{t:t.id})):0;
     if(t.status==='serving'&&!told.has(t.id)&&window.Notification?.permission==='granted'){told.add(t.id);try{new Notification('QUBEE: token '+t.number+', it is your turn')}catch{}}
