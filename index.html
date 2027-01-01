@@ -17,7 +17,9 @@ body.dash main{max-width:1200px;padding-bottom:100px}
 .onav{position:fixed;left:0;right:0;bottom:0;display:flex;justify-content:space-around;background:#1d3fae;padding:6px 6px calc(6px + env(safe-area-inset-bottom));z-index:10}
 .onav button{flex:1;background:transparent;color:#fff;border:0;font-size:14px}.onav button[aria-current=true]{background:#fff;color:#1d3fae}
 @media(min-width:900px){body.dash{padding-left:120px}body.dash main{padding-bottom:40px}.onav{top:0;right:auto;width:120px;flex-direction:column;justify-content:flex-start;padding-top:90px;gap:8px}.onav button{flex:none}}
-img.mini{display:block;width:36px;height:36px;border-radius:50%;object-fit:cover;margin:0 auto 2px}img.face{display:block;width:120px;height:120px;border-radius:50%;object-fit:cover}
+img.mini{display:block;width:36px;height:36px;border-radius:50%;object-fit:cover;margin:0 auto 2px}.face{display:grid;place-items:center;width:140px;height:140px;border-radius:50%;object-fit:cover;background:#dbe3fb;color:#1d3fae;font-size:56px;font-weight:800}
+.dp{display:block;position:relative;width:140px;margin:10px auto;cursor:pointer}.dp input{position:absolute;inset:0;opacity:0;height:100%;margin:0;cursor:pointer}
+.cam{position:absolute;right:0;bottom:2px;width:46px;height:46px;border-radius:50%;background:#0f7a45;border:3px solid #fff;display:grid;place-items:center}.dp:focus-within{outline:3px solid #f59e0b;border-radius:50%}.mid{text-align:center}
 main[data-otab=home]>#shop,main[data-otab=offer]>#shop,main[data-otab=notify]>#shop{display:none}
 </style>
 <header>QUBEE</header><main><p id="msg" role="alert"></p><div id="app">Loading…</div></main>
@@ -54,7 +56,7 @@ function dashboard(b,all,email,photo){
  const back=`<button data-a="otab" data-id="home">← Dashboard</button>`;
  if(otab==='notify')return nav+back+`<h2>Notification</h2><p>${waiting.length} waiting right now.</p>${btn('Turn on alerts','alerts')}`;
  if(otab==='offer')return nav+back+`<h2>Offer</h2><div class="card">${b.offer?esc(b.offer):'No offer yet.'}</div>${btn('Change offer','editbiz')}`;
- if(otab==='profile')return nav+back+`<h2>Profile</h2>${face('face')}<p>${esc(email)}</p><label>Add or change my photo<input id="avf" type="file" accept="image/*"></label>${btn('Log out','logout')}`;
+ if(otab==='profile')return nav+back+`<h2>Profile</h2><label class="dp">${face('face')||`<span class="face">${esc((email[0]||'Q').toUpperCase())}</span>`}<span class="cam"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" aria-hidden="true"><path d="M4 7h3l2-3h6l2 3h3v13H4z"/><circle cx="12" cy="13" r="4"/></svg></span><input id="avf" type="file" accept="image/*" aria-label="Add or change my photo"></label><p class="mid">${esc(email)}</p>${btn('Log out','logout')}`;
  const steps=[['Business approved',true],['Phone number',b.phone],['Address',b.address],['Photos',b.photos?.length],['Map location',b.lat!=null],['Offer',b.offer]];
  const total=done.length+waiting.length+serving.length+held.length, pct=total?Math.round(done.length*100/total):0;
  return nav+`<h2>${esc(b.name)}</h2>${btn('Call next','next',b.id)}${btn('New walk-in token','book',b.id)}
@@ -67,7 +69,7 @@ async function render(){
  const me=++run;
  try{
   const {data:{session}}=await db.auth.getSession();
-  if(!session){document.body.className='';app.innerHTML=`<h2>Log in or sign up</h2>
+  if(!session){app.dataset.h='';document.body.className='';app.innerHTML=`<h2>Log in or sign up</h2>
    <input id="em" type="email" placeholder="Email" aria-label="Email"><input id="pw" type="password" placeholder="Password (8+ characters)" aria-label="Password">
    ${btn('Log in','login')}<hr>${btn('Sign up as customer','signup','customer')}${btn('Sign up as business','signup','owner')}`;return}
   const uid=session.user.id, p=ok(await db.from('profiles').select().eq('id',uid).single());
@@ -87,7 +89,7 @@ async function render(){
     h+=`<div class="row">${esc(bs.find(b=>b.id===t.business_id)?.name||'')}<span class="n">${t.number}</span>${t.status}${t.status==='waiting'?`, ${n} ahead, about ${n*10} min`:''}<br>${live?btn('Cancel token','set',t.id,'cancelled'):''}</div>`}
    if(!mine.length)h+='<p>No tokens yet. Book one below.</p>';
    h+='<h2>Businesses</h2>'+(bs.filter(b=>b.status==='approved').map(b=>`<div class="row"><b>${esc(b.name)}</b><br>${b.category}<br>${btn('Book token','book',b.id)}</div>`).join('')||'<p>No approved businesses yet.</p>')}
-  if(me===run){document.body.className=p.role+(dash?' dash':'');document.querySelector('main').dataset.otab=dash?otab:'';app.innerHTML=h}
+  if(me===run){document.body.className=p.role+(dash?' dash':'');document.querySelector('main').dataset.otab=dash?otab:'';if(app.dataset.h!==h||!app.querySelector('h2')){app.innerHTML=h;app.dataset.h=h}}
  }catch(e){msg.textContent=e.message}
 }
 app.onclick=async e=>{const el=e.target.closest('button');if(!el)return;
