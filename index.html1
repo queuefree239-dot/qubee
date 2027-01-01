@@ -1,0 +1,116 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>QUBEE</title>
+<link rel="stylesheet" href="style.css">
+ <style>
+:root{--a:#4c1d95;--bg:#f7f6ff}body{margin:0;font:16px/1.5 system-ui;background:var(--bg);color:#1c1440}
+body.owner{--a:#1d3fae}body.customer{--a:#6d28d9}
+header{background:var(--a);color:#fff;padding:16px;border-bottom:5px solid #f59e0b;font-size:22px;font-weight:800}
+body.customer header{border-color:#e11d74}
+main{max-width:520px;margin:auto;padding:16px}
+input,select,button{font:inherit;padding:12px;border-radius:10px;border:1px solid #c9c3e6;margin:4px 0;box-sizing:border-box}
+input,main>select{width:100%}button{background:var(--a);color:#fff;border:0;cursor:pointer}
+.row{background:#fff;border-left:4px solid var(--a);padding:12px;margin:8px 0}.n{font-size:40px;font-weight:800;display:block}
+body.dash main{max-width:1200px;padding-bottom:100px}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px;align-items:start}
+.card{background:#fff;border:1px solid #e4dff5;border-radius:18px;padding:14px}.card h3{margin:0;text-align:center;font-size:17px}
+.big{display:block;text-align:center;font-size:52px;font-weight:800;color:#047857;line-height:1.2}
+.bar{height:18px;border-radius:9px;background:#d1fae5;overflow:hidden}.bar i{display:block;height:100%;background:#2563eb}
+.onav{position:fixed;left:0;right:0;bottom:0;display:flex;justify-content:space-around;background:#1d3fae;padding:6px 6px calc(6px + env(safe-area-inset-bottom));z-index:10}
+.onav button{flex:1;background:transparent;color:#fff;border:0;font-size:14px}.onav button[aria-current=true]{background:#fff;color:#1d3fae}
+@media(min-width:900px){body.dash{padding-left:120px}body.dash main{padding-bottom:40px}.onav{top:0;right:auto;width:120px;flex-direction:column;justify-content:flex-start;padding-top:90px;gap:8px}.onav button{flex:none}}
+img.mini{display:block;width:36px;height:36px;border-radius:50%;object-fit:cover;margin:0 auto 2px}.face{display:grid;place-items:center;width:140px;height:140px;border-radius:50%;object-fit:cover;background:#dbe3fb;color:#1d3fae;font-size:56px;font-weight:800}
+.dp{display:block;position:relative;width:140px;margin:10px auto;cursor:pointer}.dp input{position:absolute;inset:0;opacity:0;height:100%;margin:0;cursor:pointer}
+.cam{position:absolute;right:0;bottom:2px;width:46px;height:46px;border-radius:50%;background:#0f7a45;border:3px solid #fff;display:grid;place-items:center}.dp:focus-within{outline:3px solid #f59e0b;border-radius:50%}.mid{text-align:center}
+main[data-otab=home]>#shop,main[data-otab=offer]>#shop,main[data-otab=notify]>#shop{display:none}
+</style>
+<header>QUBEE</header><main><p id="msg" role="alert"></p><div id="app">Loading…</div></main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+const URL_='https://iiazdauhtouuqdfowmvm.supabase.co', KEY='sb_publishable_tOnTe-SiHd4g2Yoh4ifTSA_ydIqFT7d';
+const app=document.getElementById('app'), msg=document.getElementById('msg');
+if(URL_.startsWith('YOUR'))app.textContent='Add your Supabase URL and anon key in index.html (see README).';
+else start();
+function start(){
+const db=supabase.createClient(URL_,KEY), told=new Set();
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const btn=(label,act,id,extra='')=>`<button data-a="${act}" data-id="${id}" data-x="${extra}">${label}</button> `;
+const ok=r=>{if(r.error)throw r.error;return r.data};
+let run=0,otab='home';
+window.setAvatar=async file=>{
+ const {data:{session}}=await db.auth.getSession();
+ const img=await createImageBitmap(file),side=Math.min(img.width,img.height),c=document.createElement('canvas');c.width=c.height=400;
+ c.getContext('2d').drawImage(img,(img.width-side)/2,(img.height-side)/2,side,side,0,0,400,400);
+ const blob=await new Promise(r=>c.toBlob(r,'image/jpeg',.8)),path=`${session.user.id}/avatar-${Date.now()}.jpg`;
+ ok(await db.storage.from('photos').upload(path,blob,{contentType:'image/jpeg'}));
+ const url=db.storage.from('photos').getPublicUrl(path).data.publicUrl;
+ ok(await db.auth.updateUser({data:{avatar:url}}));
+ return url;
+};
+app.onchange=async e=>{if(e.target.id!=='avf'||!e.target.files[0])return;msg.textContent='Saving photo…';
+ try{await setAvatar(e.target.files[0]);msg.textContent='Photo saved.';await render()}catch(err){msg.textContent=err.message}};
+function dashboard(b,all,email,photo){
+ const face=cls=>photo?`<img class="${cls}" src="${esc(photo)}" alt="">`:'';
+ const by=s=>all.filter(t=>t.status===s), waiting=by('waiting'), serving=by('serving'), held=by('held'), done=by('done');
+ const row=t=>`<div class="row"><span class="n">${t.number}</span>${t.status}<br>${btn('Complete','set',t.id,'done')}${btn('Skip','set',t.id,'skipped')}${t.status==='held'?btn('Resume','set',t.id,'waiting'):btn('Hold','set',t.id,'held')}${btn('Cancel','set',t.id,'cancelled')}</div>`;
+ const card=(title,num,body)=>`<section class="card"><h3>${title}</h3><span class="big">${num}</span>${body}</section>`;
+ const nav=`<nav class="onav" aria-label="Main">${[['notify','Notification'],['offer','Offer'],['profile','Profile']].map(([k,l])=>`<button data-a="otab" data-id="${k}" aria-current="${otab===k}">${k==='profile'?face('mini'):''}${l}</button>`).join('')}</nav>`;
+ const back=`<button data-a="otab" data-id="home">← Dashboard</button>`;
+ if(otab==='notify')return nav+back+`<h2>Notification</h2><p>${waiting.length} waiting right now.</p>${btn('Turn on alerts','alerts')}`;
+ if(otab==='offer')return nav+back+`<h2>Offer</h2><div class="card">${b.offer?esc(b.offer):'No offer yet.'}</div>${btn('Change offer','editbiz')}`;
+ if(otab==='profile')return nav+back+`<h2>Profile</h2><label class="dp">${face('face')||`<span class="face">${esc((email[0]||'Q').toUpperCase())}</span>`}<span class="cam"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" aria-hidden="true"><path d="M4 7h3l2-3h6l2 3h3v13H4z"/><circle cx="12" cy="13" r="4"/></svg></span><input id="avf" type="file" accept="image/*" aria-label="Add or change my photo"></label><p class="mid">${esc(email)}</p>${btn('Log out','logout')}`;
+ const steps=[['Business approved',true],['Phone number',b.phone],['Address',b.address],['Photos',b.photos?.length],['Map location',b.lat!=null],['Offer',b.offer]];
+ const total=done.length+waiting.length+serving.length+held.length, pct=total?Math.round(done.length*100/total):0;
+ return nav+`<h2>${esc(b.name)}</h2>${btn('Call next','next',b.id)}${btn('New walk-in token','book',b.id)}
+ <div class="cols">${card('Visitors Waiting',waiting.length,waiting.map(row).join('')||'<p>No one is waiting.</p>')}
+ ${card('Now Serving',serving.length,serving.concat(held).map(row).join('')||'<p>Tap Call next to start.</p>')}
+ ${card('Visitors Served',done.length,`<div class="bar" role="img" aria-label="${pct} percent served"><i style="width:${pct}%"></i></div><p>${done.length} of ${total} tokens served today. ${held.length} on hold.</p>`)}
+ <section class="card"><h3>Setup Guide</h3>${steps.map(([l,ok_])=>`<p>${ok_?'✅':'⬜'} ${l}</p>`).join('')}</section></div>`;
+}
+async function render(){
+ const me=++run;
+ try{
+  const {data:{session}}=await db.auth.getSession();
+  if(!session){app.dataset.h='';document.body.className='';app.innerHTML=`<h2>Log in or sign up</h2>
+   <input id="em" type="email" placeholder="Email" aria-label="Email"><input id="pw" type="password" placeholder="Password (8+ characters)" aria-label="Password">
+   ${btn('Log in','login')}<hr>${btn('Sign up as customer','signup','customer')}${btn('Sign up as business','signup','owner')}`;return}
+  const uid=session.user.id, p=ok(await db.from('profiles').select().eq('id',uid).single());
+  const bs=ok(await db.from('businesses').select().order('name'));
+  const today=new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Kolkata'});
+  const ts=ok(await db.from('tokens').select().eq('day',today).order('number'));
+  let h=btn('Log out','logout')+btn('Turn on alerts','alerts'),dash=false;
+  if(p.is_admin){h+='<h2>Approvals</h2>';const w=bs.filter(b=>b.status==='pending');
+   h+=w.map(b=>`<div class="row">${esc(b.name)} (${b.category})<br>${btn('Approve','review',b.id,'approved')}${btn('Reject','review',b.id,'rejected')}</div>`).join('')||'<p>Nothing to review.</p>'}
+  else if(p.role==='owner'){const b=bs.find(x=>x.owner===uid);
+   if(!b)h+=`<h2>Register your business</h2><input id="bn" placeholder="Business name" aria-label="Business name"><select id="bc"><option>Clinic<option>Salon<option>Diagnostics<option>Restaurant<option>Bank<option>Other</select>${btn('Send for approval','register')}`;
+   else if(b.status!=='approved')h+=`<h2>${esc(b.name)}</h2><p>Status: ${b.status}</p>`;
+   else{dash=true;h=dashboard(b,ts.filter(t=>t.business_id===b.id),session.user.email,session.user.user_metadata?.avatar)}}
+  else{h+='<h2>My tokens today</h2>';const mine=ts.filter(t=>t.customer_id===uid);
+   for(const t of mine){const live=['waiting','serving','held'].includes(t.status), n=live?ok(await db.rpc('ahead',{t:t.id})):0;
+    if(t.status==='serving'&&!told.has(t.id)&&window.Notification?.permission==='granted'){told.add(t.id);try{new Notification('QUBEE: token '+t.number+', it is your turn')}catch{}}
+    h+=`<div class="row">${esc(bs.find(b=>b.id===t.business_id)?.name||'')}<span class="n">${t.number}</span>${t.status}${t.status==='waiting'?`, ${n} ahead, about ${n*10} min`:''}<br>${live?btn('Cancel token','set',t.id,'cancelled'):''}</div>`}
+   if(!mine.length)h+='<p>No tokens yet. Book one below.</p>';
+   h+='<h2>Businesses</h2>'+(bs.filter(b=>b.status==='approved').map(b=>`<div class="row"><b>${esc(b.name)}</b><br>${b.category}<br>${btn('Book token','book',b.id)}</div>`).join('')||'<p>No approved businesses yet.</p>')}
+  if(me===run){document.body.className=p.role+(dash?' dash':'');document.querySelector('main').dataset.otab=dash?otab:'';if(app.dataset.h!==h||!app.querySelector('h2')){app.innerHTML=h;app.dataset.h=h}}
+ }catch(e){msg.textContent=e.message}
+}
+app.onclick=async e=>{const el=e.target.closest('button');if(!el)return;
+ const {a,id,x}=el.dataset, v=i=>document.getElementById(i).value;msg.textContent='';el.disabled=true;
+ try{
+  if(a==='otab')otab=id;
+  if(a==='editbiz'){otab='profile';await render();document.querySelector('#shop .row button')?.click();return}
+  if(a==='login')ok(await db.auth.signInWithPassword({email:v('em'),password:v('pw')}));
+  if(a==='signup'){const d=ok(await db.auth.signUp({email:v('em'),password:v('pw'),options:{data:{role:id}}}));if(!d.session)msg.textContent='Check your email to confirm, then log in.'}
+  if(a==='logout'){ok(await db.auth.signOut());otab='home'}
+  if(a==='alerts')msg.textContent=window.Notification?'Alerts: '+await Notification.requestPermission():'This browser has no alerts.';
+  if(a==='register')ok(await db.from('businesses').insert({name:v('bn').trim(),category:v('bc')}));
+  if(a==='review')ok(await db.from('businesses').update({status:x}).eq('id',id));
+  if(a==='book')ok(await db.rpc('book',{b:id}));
+  if(a==='next')ok(await db.rpc('call_next',{b:id}));
+  if(a==='set')ok(await db.rpc('set_status',{t:+id,s:x}));
+  if(!['signup','login','alerts'].includes(a)||a==='login')await render();
+ }catch(err){msg.textContent=err.message}
+ el.disabled=false};
+db.auth.onAuthStateChange(()=>setTimeout(render));
+db.channel('q').on('postgres_changes',{event:'*',schema:'public',table:'tokens'},render).subscribe();
+setInterval(()=>{if(document.activeElement.tagName!=='INPUT'&&document.querySelector('.row'))render()},10000);
+}
+</script><script src="map.js"></script><script src="home-v6.js?v=3"></script></html>
