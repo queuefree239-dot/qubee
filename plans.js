@@ -127,7 +127,7 @@ function header(){
  const text=hi+(myName?', '+myName:'');if(b.textContent!==text)b.textContent=text;
  if(myName===null){myName='';db.auth.getSession().then(async({data:{session}})=>{if(!session){myName=null;return}
   const p=await db.from('profiles').select().eq('id',session.user.id).single();myName=p.data?.name||''})}
- const bell=top.querySelector('[data-act=active]');
+ const bell=top.querySelector('[data-act="tab"][data-v="active"]');
  if(bell&&!top.querySelector('#qscan')){
   const k=document.createElement('button');k.id='qscan';k.className='ic';k.textContent='📷';k.setAttribute('aria-label','Scan QR code');k.style.marginLeft='auto';
   bell.style.marginLeft='0';bell.before(k);k.onclick=scan;
