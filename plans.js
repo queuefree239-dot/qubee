@@ -49,22 +49,28 @@ async function chart(el){
  <div style="display:flex;justify-content:space-between;align-items:flex-end;margin-top:8px">${days.map(d=>`<div><div style="display:flex;align-items:flex-end;gap:2px">${bar(count(d),'#6d28d9',120/max)}${bar(count(d,1),'#059669',120/max)}</div><div style="font-size:11px;text-align:center">${d.slice(8)}/${d.slice(5,7)}</div></div>`).join('')}</div><p>${growth}</p></div>
  <div class="qp"><b>Last 30 days</b><br>Tokens booked: ${rows.length}<br>Tokens completed: ${done.length}<br>Customers served: ${people}<br>Cancelled: ${rows.filter(r=>r.status==='cancelled').length}</div>
  <div class="qp"><details><summary><b>Booking history</b></summary>${rows.map(r=>`<p>${esc(r.day)}, token ${esc(r.number)}, ${esc(r.status)}</p>`).join('')||'<p>No bookings yet.</p>'}</details></div>
- <div class="qp"><b>QR code poster</b><input id="ptitle" maxlength="30" placeholder="Title"><input id="pline" maxlength="40" placeholder="Your message"><label>Colour <input id="pcol" type="color" value="#4c1d95"></label><canvas id="poster" width="600" height="800" style="width:100%;max-width:300px;display:block;margin:8px 0"></canvas><button id="pdown">⬇ Download</button> <button id="pshare">📤 Share</button><p id="pmsg" role="status"></p></div><div class="qr" hidden></div>`;
+ <div class="qp"><b>QR code poster</b><input id="ptitle" maxlength="30" placeholder="Title"><input id="pline" maxlength="40" placeholder="Your message"><label>Style <select id="pst"><option value="square">Squares</option><option value="dot">Dots</option><option value="round">Rounded</option></select></label><label><input id="pgr" type="checkbox" style="width:auto"> Two-colour blend</label><label>Colour <input id="pcol" type="color" value="#4c1d95"></label><canvas id="poster" width="600" height="800" style="width:100%;max-width:300px;display:block;margin:8px 0"></canvas><button id="pdown">⬇ Download</button> <button id="pshare">📤 Share</button><p id="pmsg" role="status"></p></div><div class="qr" hidden></div>`;
  el.querySelector('select').onchange=e=>{pick=e.target.value;open_(el.parentElement)};
  const link=location.origin+location.pathname+'?join='+encodeURIComponent(x.id),qr=el.querySelector('.qr');
  const $=i=>el.querySelector(i),c=$('#poster'),title=$('#ptitle'),line=$('#pline');
  title.value=x.name.slice(0,30);line.value='Scan to join the queue';
- const paint=()=>{const g=c.getContext('2d'),code=qr.querySelector('canvas');if(!code)return;
-  g.fillStyle=$('#pcol').value;g.fillRect(0,0,600,800);g.fillStyle='#fff';g.fillRect(60,170,480,480);g.drawImage(code,90,200,420,420);
+ let m=null;const paint=()=>{const g=c.getContext('2d'),code=qr.querySelector('canvas');if(!code||!m)return;
+  g.fillStyle=$('#pcol').value;g.fillRect(0,0,600,800);g.fillStyle='#fff';g.fillRect(60,170,480,480);const n=m.getModuleCount(),z=420/n,y=$('#pst').value;
+  if($('#pgr').checked){const gr=g.createLinearGradient(90,200,510,620);gr.addColorStop(0,$('#pcol').value);gr.addColorStop(1,'#1d4ed8');g.fillStyle=gr}else g.fillStyle=$('#pcol').value;
+  for(let r=0;r<n;r++)for(let k=0;k<n;k++){if(!m.isDark(r,k))continue;
+   const eye=(r<7&&(k<7||k>=n-7))||(r>=n-7&&k<7),X=90+k*z,Y=200+r*z;
+   if(eye||y==='square'||!g.roundRect)g.fillRect(X,Y,z+.5,z+.5);
+   else{g.beginPath();if(y==='dot')g.arc(X+z/2,Y+z/2,z*.46,0,7);else g.roundRect(X,Y,z,z,z*.35);g.fill()}}
+  g.fillStyle='#fff';
   g.textAlign='center';g.font='bold 44px system-ui';g.fillText(title.value,300,105,560);g.font='30px system-ui';g.fillText(line.value,300,710,560);g.font='bold 24px system-ui';g.fillText('QUBEE',300,765)};
- for(const i of ['#ptitle','#pline','#pcol'])$(i).oninput=paint;
+ for(const i of ['#ptitle','#pline','#pcol','#pst','#pgr'])$(i).oninput=paint;
  const file=()=>new Promise(r=>c.toBlob(b=>r(new File([b],'qubee-qr.png',{type:'image/png'})),'image/png'));
  const save=f=>{const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;a.click()};
  let ready=null;const prep=()=>file().then(f=>ready=f);
  $('#pdown').onclick=async()=>save(await file());
  $('#pshare').onclick=async()=>{const f=ready;if(f&&navigator.canShare?.({files:[f]})){try{await navigator.share({files:[f],text:link})}catch{}}else if(f){save(f);$('#pmsg').textContent='Sharing is not supported here, so the poster was downloaded.'}};
- for(const i of ['#ptitle','#pline','#pcol'])$(i).addEventListener('change',prep);
- const make=()=>{new QRCode(qr,{text:link,width:420,height:420,correctLevel:QRCode.CorrectLevel.M});paint();prep()};
+ for(const i of ['#ptitle','#pline','#pcol','#pst','#pgr'])$(i).addEventListener('change',prep);
+ const make=()=>{m=new QRCode(qr,{text:link,width:420,height:420,correctLevel:QRCode.CorrectLevel.H})._oQRCode;paint();prep()};
  if(window.QRCode)make();else{const j=document.createElement('script');j.src='https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js';j.onload=make;document.head.append(j)}
 }
 const CC='IN91 AF93 AL355 DZ213 AD376 AO244 AG1268 AR54 AM374 AU61 AT43 AZ994 BS1242 BH973 BD880 BB1246 BY375 BE32 BZ501 BJ229 BT975 BO591 BA387 BW267 BR55 BN673 BG359 BF226 BI257 CV238 KH855 CM237 CA1 CF236 TD235 CL56 CN86 CO57 KM269 CG242 CD243 CR506 CI225 HR385 CU53 CY357 CZ420 DK45 DJ253 DM1767 DO1809 EC593 EG20 SV503 GQ240 ER291 EE372 SZ268 ET251 FJ679 FI358 FR33 GA241 GM220 GE995 DE49 GH233 GR30 GD1473 GT502 GN224 GW245 GY592 HT509 HN504 HK852 HU36 IS354 ID62 IR98 IQ964 IE353 IL972 IT39 JM1876 JP81 JO962 KZ7 KE254 KI686 KW965 KG996 LA856 LV371 LB961 LS266 LR231 LY218 LI423 LT370 LU352 MO853 MG261 MW265 MY60 MV960 ML223 MT356 MH692 MR222 MU230 MX52 FM691 MD373 MC377 MN976 ME382 MA212 MZ258 MM95 NA264 NR674 NP977 NL31 NZ64 NI505 NE227 NG234 KP850 MK389 NO47 OM968 PK92 PW680 PS970 PA507 PG675 PY595 PE51 PH63 PL48 PT351 QA974 RO40 RU7 RW250 KN1869 LC1758 VC1784 WS685 SM378 ST239 SA966 SN221 RS381 SC248 SL232 SG65 SK421 SI386 SB677 SO252 ZA27 KR82 SS211 ES34 LK94 SD249 SR597 SE46 CH41 SY963 TW886 TJ992 TZ255 TH66 TL670 TG228 TO676 TT1868 TN216 TR90 TM993 TV688 UG256 UA380 AE971 GB44 US1 UY598 UZ998 VU678 VA39 VE58 VN84 YE967 ZM260 ZW263';
@@ -208,10 +214,7 @@ async function scan(){
      stop();v.remove();say('Booking your token…');
      const r=await db.rpc('book',{b:id});if(r.error){say(r.error.message);return}
      booked_=true;
-     const {data:{session}}=await db.auth.getSession();
-     const t=await db.from('tokens').select('number,businesses(name)').eq('customer_id',session.user.id).eq('business_id',id).eq('day',today()).order('number',{ascending:false}).limit(1);
-     const y=t.data?.[0],text=y?`Token ${y.number} booked at ${y.businesses?.name||'this business'}`:'Your token is booked';
-     say('✅ '+text);notify(text);close.textContent='OK';return;
+     o.remove();return;
     }
     say('This is not a QUBEE business QR code.');
    }
@@ -246,13 +249,16 @@ setInterval(draw,1000);
 (()=>{
 const db=supabase.createClient(URL_,KEY),DAYS=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
 const dow=()=>new Date(new Date().toLocaleString('en-US',{timeZone:'Asia/Kolkata'})).getDay();
-const shut=s=>!!s&&(!s.is_open||s.closed_days.includes(dow()));
+let hrs={};
+const outside=h=>{const m=/^(\d{1,2}):(\d\d) - (\d{1,2}):(\d\d)$/.exec(h||'');if(!m)return false;const d=new Date(new Date().toLocaleString('en-US',{timeZone:'Asia/Kolkata'})),t=d.getHours()*60+d.getMinutes(),a=+m[1]*60+ +m[2],z=+m[3]*60+ +m[4];return a===z?false:a<z?t<a||t>=z:t<a&&t>=z};
+const shut=(s,id)=>outside(hrs[id??s?.business_id])||(!!s&&(!s.is_open||s.closed_days.includes(dow())));
 let map={},at=0,viewed=null,building=false;
 document.addEventListener('click',e=>{const t=e.target.closest('[data-act="view"]');if(t)viewed=t.dataset.v},true);
 async function load(){
  if(Date.now()-at<15000)return;at=Date.now();
  const r=await db.from('qubee_status').select();if(r.error)return;
  map=Object.fromEntries(r.data.map(x=>[x.business_id,x]));
+ const h=await db.from('businesses').select('id,hours');if(h.data)hrs=Object.fromEntries(h.data.map(x=>[String(x.id),x.hours]));
 }
 async function panel(shop){
  const {data:{session}}=await db.auth.getSession();if(!session)return;
@@ -262,7 +268,7 @@ async function panel(shop){
  for(const x of r.data){
   const id=String(x.id),s={is_open:true,closed_days:[],...map[id]};
   const d=document.createElement('div');d.className='qp';
-  const draw=()=>{d.innerHTML=`<b></b><p style="color:${shut(s)?'#dc2626':'#059669'}">● ${shut(s)?'Closed now':'Open now'}</p><button data-o>${s.is_open?'Close business':'Open business'}</button>
+  const draw=()=>{d.innerHTML=`<b></b><p style="color:${shut(s,id)?'#dc2626':'#059669'}">● ${shut(s,id)?'Closed now':'Open now'}</p><button data-o>${s.is_open?'Close business':'Open business'}</button>
    <p><b>Weekly schedule</b> (tick your closed days)</p>${DAYS.map((n,i)=>`<label style="display:inline-block;margin:4px 8px 4px 0"><input type="checkbox" value="${i}" style="width:auto" ${s.closed_days.includes(i)?'checked':''}> ${n}</label>`).join('')}
    <p>Open ${7-s.closed_days.length} days, closed ${s.closed_days.length} days a week.</p><p role="status"></p>`;d.querySelector('b').textContent=x.name};
   const save=async next=>{
@@ -281,13 +287,23 @@ setInterval(async()=>{
  const shop=document.getElementById('shop');
  if(shop?.querySelector('#qview')&&!shop.querySelector('#qsched')&&!building){building=true;try{await panel(shop)}finally{building=false}}
  let st=document.getElementById('qshut');if(!st){st=document.createElement('style');st.id='qshut';document.head.append(st)}
- const css=Object.values(map).filter(shut).map(s=>`.shop:has([data-v="${s.business_id}"])::before,#qfeat .qp:has([data-v="${s.business_id}"])::before{content:"● Closed now";color:#dc2626;font-weight:800;display:block}`).join('');
+ const closedIds=[...new Set([...Object.keys(map),...Object.keys(hrs)])].filter(i=>shut(map[i],i));
+ const css=closedIds.map(i=>`[data-act="book"][data-v="${i}"],[data-a="book"][data-id="${i}"]{display:none!important}.shop:has([data-v="${i}"])::before,#qfeat .qp:has([data-v="${i}"])::before{content:"● Closed now";color:#dc2626;font-weight:800;display:block}`).join('');
  if(st.textContent!==css)st.textContent=css;
  const head=document.querySelector('.vc .top2');
  if(head&&viewed){
-  const old=head.parentElement.querySelector('.qbadge'),closed=shut(map[viewed]);
+  const old=head.parentElement.querySelector('.qbadge'),closed=shut(map[viewed],viewed);
   if(closed&&!old)head.insertAdjacentHTML('afterend','<p class="qbadge" style="color:#dc2626;font-weight:800">● Closed now. Booking is not available.</p>');
   if(!closed&&old)old.remove();
+ }
+ const ov=document.getElementById('ov'),bk=ov?.querySelector('[data-k="book"]');
+ if(bk&&viewed){const c=shut(map[viewed],viewed);bk.style.display=c?'none':'';
+  if(c&&!ov.querySelector('.qov'))bk.parentElement.insertAdjacentHTML('beforebegin','<p class="qov" style="color:#dc2626;font-weight:800">● Closed now. Booking opens in business hours.</p>');
+  if(!c)ov.querySelector('.qov')?.remove()}
+ const rv=ov?.querySelector('#revs');
+ if(rv&&!ov.querySelector('.qsum')){
+  const n=[...ov.querySelectorAll('#revs ~ .row')].map(r=>(r.textContent.match(/^★+/)||[''])[0].length).filter(Boolean);
+  if(n.length)rv.insertAdjacentHTML('afterend',`<div class="qsum"><p><b style="font-size:32px">${(n.reduce((a,b)=>a+b,0)/n.length).toFixed(1)} ★</b> ${n.length} review${n.length>1?'s':''}</p>${[5,4,3,2,1].map(k=>{const q=Math.round(n.filter(v=>v===k).length*100/n.length);return`<div style="display:flex;gap:8px;align-items:center">${k}★<div style="flex:1;height:8px;background:#8884;border-radius:4px"><div style="width:${q}%;height:8px;background:#7c3aed;border-radius:4px"></div></div>${q}%</div>`}).join('')}</div>`);
  }
 },1000);
 })();
@@ -343,4 +359,29 @@ if(recovery){
   const r=await db.auth.updateUser({password:p});if(r.error)return n.textContent=r.error.message;o.remove();
  };
 }
+})();
+(()=>{
+const db=supabase.createClient(URL_,KEY),esc=x=>String(x??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const get=k=>{try{return JSON.parse(localStorage.getItem(k))}catch{return null}},put=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}};
+let open=null,busy=false;
+async function alert_(text){try{if(Notification.permission!=='granted')return;const r=await navigator.serviceWorker?.getRegistration();if(r)await r.showNotification('QUBEE',{body:text,vibrate:[300,100,300]});else new Notification(text)}catch{}}
+function ticket(y){
+ let o=document.getElementById('qticket');
+ if(!o){o=document.createElement('div');o.id='qticket';o.style.cssText='position:fixed;inset:0;z-index:450;background:#f6f3ff;color:#0f0630;padding:24px;text-align:center;overflow:auto';document.body.append(o)}
+ o.innerHTML=`<div style="font-size:64px">✅</div><h2>Token Booked!</h2><p>${esc(y.name)}</p><p>Your token number</p><div style="font-size:56px;font-weight:800;color:#fff;background:#4c1d95;border-radius:20px;padding:12px">${esc(y.number)}</div><p style="font-size:22px">${y.status==='serving'?'It is your turn now':y.ahead?`${y.ahead} ahead of you, about ${y.ahead*10} minutes`:'You are next'}</p><button>Done</button>`;
+ o.querySelector('button').onclick=()=>{open=null;o.remove()};
+}
+setInterval(async()=>{
+ if(busy||!document.body.classList.contains('customer'))return;busy=true;
+ try{
+  const r=await db.rpc('my_queue');if(r.error)return;
+  const seen=get('qseen'),next=get('qnext')||[];
+  for(const y of r.data){
+   if(seen&&!seen.includes(y.id))open=y.id;
+   if(y.status!=='serving'&&y.ahead<=1&&!next.includes(y.id)){next.push(y.id);alert_(`Token ${y.number} at ${y.name}: you are next in line`)}
+  }
+  put('qseen',[...new Set([...(seen||[]),...r.data.map(y=>y.id)])].slice(-100));put('qnext',next.slice(-100));
+  const y=r.data.find(x=>x.id===open);if(y)ticket(y);else if(open){open=null;document.getElementById('qticket')?.remove()}
+ }finally{busy=false}
+},5000);
 })();
