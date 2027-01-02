@@ -201,3 +201,51 @@ async function draw(){
 }
 setInterval(draw,1000);
 })();
+(()=>{
+const db=supabase.createClient(URL_,KEY),DAYS=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+const dow=()=>new Date(new Date().toLocaleString('en-US',{timeZone:'Asia/Kolkata'})).getDay();
+const shut=s=>!!s&&(!s.is_open||s.closed_days.includes(dow()));
+let map={},at=0,viewed=null,building=false;
+document.addEventListener('click',e=>{const t=e.target.closest('[data-act="view"]');if(t)viewed=t.dataset.v},true);
+async function load(){
+ if(Date.now()-at<15000)return;at=Date.now();
+ const r=await db.from('qubee_status').select();if(r.error)return;
+ map=Object.fromEntries(r.data.map(x=>[x.business_id,x]));
+}
+async function panel(shop){
+ const {data:{session}}=await db.auth.getSession();if(!session)return;
+ const r=await db.from('businesses').select().eq('owner',session.user.id).order('name');if(r.error)return;
+ if(shop.querySelector('#qsched'))return;
+ const box=document.createElement('div');box.id='qsched';
+ for(const x of r.data){
+  const id=String(x.id),s={is_open:true,closed_days:[],...map[id]};
+  const d=document.createElement('div');d.className='qp';
+  const draw=()=>{d.innerHTML=`<b></b><p style="color:${shut(s)?'#dc2626':'#059669'}">● ${shut(s)?'Closed now':'Open now'}</p><button data-o>${s.is_open?'Close business':'Open business'}</button>
+   <p><b>Weekly schedule</b> (tick your closed days)</p>${DAYS.map((n,i)=>`<label style="display:inline-block;margin:4px 8px 4px 0"><input type="checkbox" value="${i}" style="width:auto" ${s.closed_days.includes(i)?'checked':''}> ${n}</label>`).join('')}
+   <p>Open ${7-s.closed_days.length} days, closed ${s.closed_days.length} days a week.</p><p role="status"></p>`;d.querySelector('b').textContent=x.name};
+  const save=async next=>{
+   const w=await db.from('qubee_status').upsert({business_id:id,is_open:next.is_open,closed_days:next.closed_days});
+   if(!w.error){Object.assign(s,next);map[id]={...s}}
+   draw();d.querySelector('[role=status]').textContent=w.error?w.error.message:'Saved';
+  };
+  d.onclick=e=>{if(e.target.closest('[data-o]')){e.stopPropagation();save({is_open:!s.is_open,closed_days:s.closed_days})}};
+  d.onchange=()=>save({is_open:s.is_open,closed_days:[...d.querySelectorAll('input:checked')].map(i=>+i.value)});
+  draw();box.append(d);
+ }
+ shop.querySelector('#qview').before(box);
+}
+setInterval(async()=>{
+ await load();
+ const shop=document.getElementById('shop');
+ if(shop?.querySelector('#qview')&&!shop.querySelector('#qsched')&&!building){building=true;try{await panel(shop)}finally{building=false}}
+ let st=document.getElementById('qshut');if(!st){st=document.createElement('style');st.id='qshut';document.head.append(st)}
+ const css=Object.values(map).filter(shut).map(s=>`.shop:has([data-v="${s.business_id}"])::before,#qfeat .qp:has([data-v="${s.business_id}"])::before{content:"● Closed now";color:#dc2626;font-weight:800;display:block}`).join('');
+ if(st.textContent!==css)st.textContent=css;
+ const head=document.querySelector('.vc .top2');
+ if(head&&viewed){
+  const old=head.parentElement.querySelector('.qbadge'),closed=shut(map[viewed]);
+  if(closed&&!old)head.insertAdjacentHTML('afterend','<p class="qbadge" style="color:#dc2626;font-weight:800">● Closed now. Booking is not available.</p>');
+  if(!closed&&old)old.remove();
+ }
+},1000);
+})();
