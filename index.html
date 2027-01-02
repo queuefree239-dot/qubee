@@ -114,4 +114,4 @@ db.auth.onAuthStateChange(()=>setTimeout(render));
 db.channel('q').on('postgres_changes',{event:'*',schema:'public',table:'tokens'},render).subscribe();
 setInterval(()=>{if(document.activeElement.tagName!=='INPUT'&&document.querySelector('.row'))render()},10000);
 }
-</script><script src="map.js"></script><script src="home-v11.js"></script></html>
+</script><script src="map.js"></script><script src="home-v11.js"></script><script src="extras.js"></script></html>
