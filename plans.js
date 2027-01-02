@@ -49,10 +49,22 @@ async function chart(el){
  <div style="display:flex;justify-content:space-between;align-items:flex-end;margin-top:8px">${days.map(d=>`<div><div style="display:flex;align-items:flex-end;gap:2px">${bar(count(d),'#6d28d9',120/max)}${bar(count(d,1),'#059669',120/max)}</div><div style="font-size:11px;text-align:center">${d.slice(8)}/${d.slice(5,7)}</div></div>`).join('')}</div><p>${growth}</p></div>
  <div class="qp"><b>Last 30 days</b><br>Tokens booked: ${rows.length}<br>Tokens completed: ${done.length}<br>Customers served: ${people}<br>Cancelled: ${rows.filter(r=>r.status==='cancelled').length}</div>
  <div class="qp"><details><summary><b>Booking history</b></summary>${rows.map(r=>`<p>${esc(r.day)}, token ${esc(r.number)}, ${esc(r.status)}</p>`).join('')||'<p>No bookings yet.</p>'}</details></div>
- <div class="qp"><b>Scan to join the queue</b><div class="qr"></div></div>`;
+ <div class="qp"><b>QR code poster</b><input id="ptitle" maxlength="30" placeholder="Title"><input id="pline" maxlength="40" placeholder="Your message"><label>Colour <input id="pcol" type="color" value="#4c1d95"></label><canvas id="poster" width="600" height="800" style="width:100%;max-width:300px;display:block;margin:8px 0"></canvas><button id="pdown">⬇ Download</button> <button id="pshare">📤 Share</button><p id="pmsg" role="status"></p></div><div class="qr" hidden></div>`;
  el.querySelector('select').onchange=e=>{pick=e.target.value;open_(el.parentElement)};
  const link=location.origin+location.pathname+'?join='+encodeURIComponent(x.id),qr=el.querySelector('.qr');
- const make=()=>new QRCode(qr,{text:link,width:220,height:220});
+ const $=i=>el.querySelector(i),c=$('#poster'),title=$('#ptitle'),line=$('#pline');
+ title.value=x.name.slice(0,30);line.value='Scan to join the queue';
+ const paint=()=>{const g=c.getContext('2d'),code=qr.querySelector('canvas');if(!code)return;
+  g.fillStyle=$('#pcol').value;g.fillRect(0,0,600,800);g.fillStyle='#fff';g.fillRect(60,170,480,480);g.drawImage(code,90,200,420,420);
+  g.textAlign='center';g.font='bold 44px system-ui';g.fillText(title.value,300,105,560);g.font='30px system-ui';g.fillText(line.value,300,710,560);g.font='bold 24px system-ui';g.fillText('QUBEE',300,765)};
+ for(const i of ['#ptitle','#pline','#pcol'])$(i).oninput=paint;
+ const file=()=>new Promise(r=>c.toBlob(b=>r(new File([b],'qubee-qr.png',{type:'image/png'})),'image/png'));
+ const save=f=>{const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;a.click()};
+ let ready=null;const prep=()=>file().then(f=>ready=f);
+ $('#pdown').onclick=async()=>save(await file());
+ $('#pshare').onclick=async()=>{const f=ready;if(f&&navigator.canShare?.({files:[f]})){try{await navigator.share({files:[f],text:link})}catch{}}else if(f){save(f);$('#pmsg').textContent='Sharing is not supported here, so the poster was downloaded.'}};
+ for(const i of ['#ptitle','#pline','#pcol'])$(i).addEventListener('change',prep);
+ const make=()=>{new QRCode(qr,{text:link,width:420,height:420,correctLevel:QRCode.CorrectLevel.M});paint();prep()};
  if(window.QRCode)make();else{const j=document.createElement('script');j.src='https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js';j.onload=make;document.head.append(j)}
 }
 async function subs(el){
