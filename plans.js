@@ -95,7 +95,27 @@ async function join(){
  no.onclick=done;
  yes.onclick=async()=>{yes.disabled=true;const b=await db.rpc('book',{b:id});if(b.error){o.querySelector('p:last-child').textContent=b.error.message;yes.disabled=false}else{done();location.replace(location.pathname)}};
 }
+const hidden=()=>{try{return localStorage.getItem('qfeat-off')==='1'}catch{return false}};
+document.addEventListener('click',e=>{
+ if(!e.target.closest('[data-qx],[data-act="book"],[data-a="book"]'))return;
+ try{localStorage.setItem('qfeat-off','1')}catch{}
+ setTimeout(()=>document.getElementById('qfeat')?.remove());
+},true);
+function paidOnly(){
+ let st=document.getElementById('qcss');if(!st){st=document.createElement('style');st.id='qcss';document.head.append(st)}
+ const ids=featured.map(x=>`[data-v="${x.id}"]`).join(',')||'#qnone';
+ const css=`#home .offer:not(:has(${ids})){display:none}
+#home .hd:has(+.strip>.offer):not(:has(+.strip :is(${ids}))){display:none}
+#home:has(#hq:placeholder-shown):has(.chip.on[data-v=""]) #hl .shop:not(:has(${ids})){display:none}`;
+ if(st.textContent!==css)st.textContent=css;
+}
+function lockOffer(shop){
+ const i=shop?.querySelector('input[name=o]');if(!i||i.dataset.q)return;
+ i.dataset.q=1;i.disabled=true;i.placeholder='🔒 Offers need a paid plan';
+ mine().then(({plans})=>{if(plans.length){i.disabled=false;i.placeholder='Offer (optional)'}}).catch(()=>delete i.dataset.q);
+}
 async function draw(){
+ lockOffer(document.getElementById('shop'));
  const shop=document.getElementById('shop');
  if(shop&&!shop.querySelector('#qtabs')){
   if(shop.querySelector('h2')?.textContent==='My businesses'){
@@ -108,9 +128,10 @@ async function draw(){
  join();
  if(!document.body.classList.contains('customer'))return;
  await load();
+ paidOnly();
  const home=document.getElementById('home'),hero=home?.querySelector('.hero');
- if(hero&&featured.length&&!home.querySelector('#qfeat'))
-  hero.insertAdjacentHTML('afterend',`<div id="qfeat"><h2>★ Featured</h2>${featured.map(x=>`<div class="qp"><b>${esc(x.name)}</b><br>${esc(x.category)}<br><button data-act="view" data-v="${esc(x.id)}">View</button> <button data-act="book" data-v="${esc(x.id)}">Book token</button></div>`).join('')}</div>`);
+ if(hero&&featured.length&&!hidden()&&!home.querySelector('#qfeat'))
+  hero.insertAdjacentHTML('afterend',`<div id="qfeat"><h2>★ Featured <button data-qx aria-label="Close" style="float:right">✕</button></h2>${featured.map(x=>`<div class="qp">${x.logo||x.photos?.[0]||x.photo?`<img src="${esc(x.logo||x.photos?.[0]||x.photo)}" alt="" style="width:100%;height:140px;object-fit:cover;border-radius:12px">`:''}<b>${esc(x.name)}</b><br>${esc(x.category)}<br><button data-act="view" data-v="${esc(x.id)}">View</button> <button data-act="book" data-v="${esc(x.id)}">Book token</button></div>`).join('')}</div>`);
 }
 setInterval(draw,1000);
 })();
