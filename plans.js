@@ -67,6 +67,48 @@ async function chart(el){
  const make=()=>{new QRCode(qr,{text:link,width:420,height:420,correctLevel:QRCode.CorrectLevel.M});paint();prep()};
  if(window.QRCode)make();else{const j=document.createElement('script');j.src='https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js';j.onload=make;document.head.append(j)}
 }
+const CC='IN91 AF93 AL355 DZ213 AD376 AO244 AG1268 AR54 AM374 AU61 AT43 AZ994 BS1242 BH973 BD880 BB1246 BY375 BE32 BZ501 BJ229 BT975 BO591 BA387 BW267 BR55 BN673 BG359 BF226 BI257 CV238 KH855 CM237 CA1 CF236 TD235 CL56 CN86 CO57 KM269 CG242 CD243 CR506 CI225 HR385 CU53 CY357 CZ420 DK45 DJ253 DM1767 DO1809 EC593 EG20 SV503 GQ240 ER291 EE372 SZ268 ET251 FJ679 FI358 FR33 GA241 GM220 GE995 DE49 GH233 GR30 GD1473 GT502 GN224 GW245 GY592 HT509 HN504 HK852 HU36 IS354 ID62 IR98 IQ964 IE353 IL972 IT39 JM1876 JP81 JO962 KZ7 KE254 KI686 KW965 KG996 LA856 LV371 LB961 LS266 LR231 LY218 LI423 LT370 LU352 MO853 MG261 MW265 MY60 MV960 ML223 MT356 MH692 MR222 MU230 MX52 FM691 MD373 MC377 MN976 ME382 MA212 MZ258 MM95 NA264 NR674 NP977 NL31 NZ64 NI505 NE227 NG234 KP850 MK389 NO47 OM968 PK92 PW680 PS970 PA507 PG675 PY595 PE51 PH63 PL48 PT351 QA974 RO40 RU7 RW250 KN1869 LC1758 VC1784 WS685 SM378 ST239 SA966 SN221 RS381 SC248 SL232 SG65 SK421 SI386 SB677 SO252 ZA27 KR82 SS211 ES34 LK94 SD249 SR597 SE46 CH41 SY963 TW886 TJ992 TZ255 TH66 TL670 TG228 TO676 TT1868 TN216 TR90 TM993 TV688 UG256 UA380 AE971 GB44 US1 UY598 UZ998 VU678 VA39 VE58 VN84 YE967 ZM260 ZW263';
+const STATES='Andhra Pradesh,Arunachal Pradesh,Assam,Bihar,Chhattisgarh,Goa,Gujarat,Haryana,Himachal Pradesh,Jharkhand,Karnataka,Kerala,Madhya Pradesh,Maharashtra,Manipur,Meghalaya,Mizoram,Nagaland,Odisha,Punjab,Rajasthan,Sikkim,Tamil Nadu,Telangana,Tripura,Uttar Pradesh,Uttarakhand,West Bengal,Andaman and Nicobar Islands,Chandigarh,Dadra and Nagar Haveli and Daman and Diu,Delhi,Jammu and Kashmir,Ladakh,Lakshadweep,Puducherry'.split(',');
+async function me(el){
+ const {data:{session}}=await db.auth.getSession();if(!session)return;
+ const r=await db.from('owner_details').select().eq('id',session.user.id).maybeSingle();if(r.error)throw r.error;
+ const d=r.data||{},v=k=>esc(d[k]||''),w='style="width:100%;box-sizing:border-box"';
+ let names;try{names=new Intl.DisplayNames(['en'],{type:'region'})}catch{}
+ const codes=CC.split(' ').map(c=>{const iso=c.slice(0,2),n=c.slice(2);return`<option value="${iso}" ${iso===(d.country||'IN')?'selected':''} data-n="${n}">+${n} ${esc(names?.of(iso)||iso)}</option>`}).join('');
+ const photo=session.user.user_metadata?.avatar;
+ el.innerHTML=`<div class="qp"><h2>Personal details</h2><h3>01. Owner information</h3>
+ ${photo?`<img src="${esc(photo)}" alt="" style="width:100px;height:100px;border-radius:50%;object-fit:cover">`:''}
+ <label>Profile photo (optional)<input name="ph" type="file" accept="image/*" ${w}></label>
+ <label>Full name *<input name="full_name" maxlength="60" value="${v('full_name')}" ${w}></label>
+ <label>Mobile number *<select name="country" ${w}>${codes}</select><input name="mobile" type="tel" inputmode="numeric" maxlength="14" value="${v('mobile')}" ${w}></label>
+ <label>Email address *<input name="email" type="email" value="${esc(d.email||session.user.email||'')}" ${w}></label>
+ <label>Date of birth<input name="dob" type="date" max="${today()}" value="${v('dob')}" ${w}></label>
+ <label>Gender (optional)<select name="gender" ${w}>${['','Male','Female','Other'].map(g=>`<option value="${g}" ${g===(d.gender||'')?'selected':''}>${g||'Select'}</option>`).join('')}</select></label>
+ <h3>02. Address details</h3>
+ <label>Address<input name="address" maxlength="150" value="${v('address')}" ${w}></label>
+ <label>City *<input name="city" maxlength="60" value="${v('city')}" ${w}></label>
+ <label>State *<input name="state" list="qstates" maxlength="60" value="${v('state')}" ${w}></label><datalist id="qstates">${STATES.map(x=>`<option value="${x}">`).join('')}</datalist>
+ <label>PIN / ZIP code<input name="pin" maxlength="12" value="${v('pin')}" ${w}></label>
+ <button>Save details</button><p role="status"></p></div>`;
+ const f=n=>el.querySelector(`[name=${n}]`),say=t=>el.querySelector('[role=status]').textContent=t,save=el.querySelector('button');
+ save.onclick=async e=>{
+  e.stopPropagation();
+  const row={id:session.user.id};
+  for(const k of ['full_name','country','mobile','email','dob','gender','address','city','state','pin'])row[k]=f(k).value.trim();
+  row.mobile=row.mobile.replace(/[\s-]/g,'');row.dob=row.dob||null;
+  row.dial_code='+'+f('country').selectedOptions[0].dataset.n;
+  if(!row.full_name||!row.city||!row.state)return say('Enter your name, city and state.');
+  if(!/^\d{4,14}$/.test(row.mobile)||(row.country==='IN'&&row.mobile.length!==10))return say('Enter a correct mobile number.');
+  if(!/^\S+@\S+\.\S+$/.test(row.email))return say('Enter a correct email.');
+  save.disabled=true;say('Saving…');
+  try{
+   const s=await db.from('owner_details').upsert(row);if(s.error)throw s.error;
+   if(f('ph').files[0])await setAvatar(f('ph').files[0]);
+   say('Saved ✅');
+  }catch(err){say(err.message)}
+  save.disabled=false;
+ };
+}
 async function subs(el){
  const {list,plans}=await mine();
  el.innerHTML='<div class="qp"><b>Your subscription</b>'+(list.map(x=>{const p=plans.find(y=>y.business_id===String(x.id));return`<p>${esc(x.name)}: ${p?`${p.plan==='premium'?'Premium ₹2,999':'Growth ₹999'}, until ${esc(p.until)}`:'No plan'}</p>`}).join(''))+'</div>'+cards();
@@ -75,9 +117,9 @@ function open_(box){
  box.dataset.qt=tab;
  box.querySelectorAll('#qtabs button').forEach(k=>k.style.opacity=k.dataset.qt===tab?1:.55);
  const el=box.querySelector('#qview');el.innerHTML=tab==='biz'?'':'<p>Loading…</p>';
- if(tab!=='biz')(tab==='chart'?chart:subs)(el).catch(e=>el.textContent=e.message);
+ if(tab!=='biz')(tab==='chart'?chart:tab==='me'?me:subs)(el).catch(e=>el.textContent=e.message);
 }
-document.head.insertAdjacentHTML('beforeend','<style>#shop[data-qt=chart]>:not(#qtabs):not(#qview),#shop[data-qt=sub]>:not(#qtabs):not(#qview){display:none}#qview select{width:100%}</style>');
+document.head.insertAdjacentHTML('beforeend','<style>#shop[data-qt=chart]>:not(#qtabs):not(#qview),#shop[data-qt=sub]>:not(#qtabs):not(#qview),#shop[data-qt=me]>:not(#qtabs):not(#qview){display:none}#qview select{width:100%}</style>');
 const q=new URLSearchParams(location.search).get('join');
 if(q)sessionStorage.setItem('join',q);
 let asking=false;
@@ -183,7 +225,7 @@ async function draw(){
  const shop=document.getElementById('shop');
  if(shop&&!shop.querySelector('#qtabs')){
   if(shop.querySelector('h2')?.textContent==='My businesses'){
-   shop.insertAdjacentHTML('afterbegin','<div id="qtabs"><button data-qt="biz">🏪 Businesses</button> <button data-qt="chart">📊 Chart</button> <button data-qt="sub">👑 Subscription</button></div>');
+   shop.insertAdjacentHTML('afterbegin','<div id="qtabs"><button data-qt="biz">🏪 Businesses</button> <button data-qt="chart">📊 Chart</button> <button data-qt="sub">👑 Subscription</button> <button data-qt="me">👤 My details</button></div>');
    shop.insertAdjacentHTML('beforeend','<div id="qview"></div>');
    shop.querySelector('#qtabs').onclick=e=>{const k=e.target.closest('button');if(k){e.stopPropagation();tab=k.dataset.qt;open_(shop)}};
    open_(shop);
@@ -248,4 +290,57 @@ setInterval(async()=>{
   if(!closed&&old)old.remove();
  }
 },1000);
+})();
+(()=>{
+const db=supabase.createClient(URL_,KEY),app=document.getElementById('app'),msg=document.getElementById('msg');
+const back=location.origin+location.pathname,recovery=location.hash.includes('type=recovery');
+document.head.insertAdjacentHTML('beforeend',`<style>body.qlg{background:#f6f3ff;color:#0f0630}body.qlg header{display:none}
+#qlogin{max-width:420px;margin:auto;text-align:center;position:relative}#qlogin .logo{display:block;margin:8px auto 0}
+#qlogin h1{font-size:52px;margin:0}#qlogin .card{background:#fff;border-radius:28px;padding:20px;box-shadow:0 8px 30px #3b0f8f1f;margin-top:18px}
+#qlogin input{width:100%;box-sizing:border-box;border:2px solid #e4ddf7;border-radius:20px;padding:15px;margin:6px 0;background:#fff;color:#0f0630}
+#qlogin button{width:100%;border-radius:24px;padding:14px;margin:6px 0;background:linear-gradient(90deg,#8a1cf0,#5a10c4);color:#fff;border:0;font-weight:700}
+#qlogin .tabs{display:flex}#qlogin .tabs button,#qlogin .link{background:none;color:#6b5f8a;border-radius:0}
+#qlogin .tabs .on{color:#7c14e6;border-bottom:4px solid #7c14e6}#qlogin .alt{background:#fff;color:#0f0630;border:2px solid #c9a6f5}
+#qlogin .link{color:#7c14e6}#qlogin .moon{position:absolute;right:0;top:0;width:48px;border-radius:50%}
+body.qlg.qdark{background:#120c26;color:#fff}body.qlg.qdark .card{background:#1e1638}body.qlg.qdark input{background:#120c26;color:#fff}</style>`);
+const view=()=>`<div id="qlogin"><button class="moon" data-k="moon" aria-label="Dark mode">☾</button>
+<svg class="logo" width="110" height="110" viewBox="0 0 100 100" fill="none" stroke="#7c14e6" stroke-linecap="round" aria-hidden="true"><circle cx="46" cy="46" r="32" stroke-width="18"/><path d="M52 55L86 88" stroke-width="16"/></svg>
+<h1>Qubee</h1><p>Your Gateway to a Smarter Community</p>
+<svg width="100%" height="36" viewBox="0 0 400 36" preserveAspectRatio="none" fill="none" stroke-width="7" aria-hidden="true"><path d="M0 6Q100 22 200 10T400 8" stroke="#ff9933"/><path d="M0 16Q100 32 200 20T400 18" stroke="#ddd"/><path d="M0 26Q100 42 200 30T400 28" stroke="#138808"/></svg>
+<div class="card"><div class="tabs"><button data-k="in" class="on">Log in</button><button data-k="up">Sign up</button></div>
+<input id="em" type="email" placeholder="✉ Email" aria-label="Email"><input id="pw" type="password" placeholder="🔒 Password (8+ characters)" aria-label="Password"><button class="link" data-k="eye">Show password</button>
+<div data-in><button data-a="login">Log in →</button></div>
+<div data-up hidden><button data-a="signup" data-id="customer">Sign up as customer</button><button data-a="signup" data-id="owner">Sign up as business</button></div>
+<p>or</p><button class="alt" data-k="google">Sign in with Google</button><button class="alt" data-k="apple">Sign in with Apple</button></div>
+<button class="link" data-k="forgot">Forgot Password?</button><p>Be a part of Qubee 💜</p></div>`;
+async function act(k,box){
+ const $=s=>box.querySelector(s);
+ if(k==='moon')return document.body.classList.toggle('qdark');
+ if(k==='eye'){const p=$('#pw');p.type=p.type==='password'?'text':'password';return}
+ if(k==='in'||k==='up'){$('[data-in]').hidden=k==='up';$('[data-up]').hidden=k==='in';box.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('on',b.dataset.k===k));return}
+ if(k==='forgot'){const em=$('#em').value.trim();if(!em)return msg.textContent='Type your email first.';
+  const r=await db.auth.resetPasswordForEmail(em,{redirectTo:back});return msg.textContent=r.error?r.error.message:'Check your email for the reset link.'}
+ const name=k==='google'?'Google':'Apple';
+ const s=await fetch(URL_+'/auth/v1/settings',{headers:{apikey:KEY}}).then(r=>r.json()).catch(()=>null);
+ if(!s?.external?.[k])return msg.textContent=name+' sign in is not switched on yet.';
+ const r=await db.auth.signInWithOAuth({provider:k,options:{redirectTo:back}});if(r.error)msg.textContent=r.error.message;
+}
+function check(){
+ const old=app.querySelector('#em'),on=!!old;
+ document.body.classList.toggle('qlg',on);
+ if(!on||app.querySelector('#qlogin'))return;
+ app.innerHTML=view();app.after(msg);
+ const box=app.querySelector('#qlogin');
+ box.querySelectorAll('[data-k]').forEach(b=>b.onclick=e=>{e.stopPropagation();act(b.dataset.k,box)});
+}
+new MutationObserver(check).observe(app,{childList:true});check();
+if(recovery){
+ const o=document.createElement('div');o.style.cssText='position:fixed;inset:0;z-index:500;background:#f6f3ff;color:#0f0630;padding:20px';
+ o.innerHTML='<h2>Set a new password</h2><input type="password" placeholder="New password (8+)" style="width:100%;box-sizing:border-box"><button>Save</button><p></p>';
+ document.body.append(o);
+ o.querySelector('button').onclick=async()=>{const p=o.querySelector('input').value,n=o.querySelector('p');
+  if(p.length<8)return n.textContent='Use 8 or more characters.';
+  const r=await db.auth.updateUser({password:p});if(r.error)return n.textContent=r.error.message;o.remove();
+ };
+}
 })();
