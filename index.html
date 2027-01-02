@@ -20,7 +20,6 @@ body.dash main{max-width:1200px;padding-bottom:100px}
 img.mini{display:block;width:36px;height:36px;border-radius:50%;object-fit:cover;margin:0 auto 2px}.face{display:grid;place-items:center;width:140px;height:140px;border-radius:50%;object-fit:cover;background:#dbe3fb;color:#1d3fae;font-size:56px;font-weight:800}
 .dp{display:block;position:relative;width:140px;margin:10px auto;cursor:pointer}.dp input{position:absolute;inset:0;opacity:0;height:100%;margin:0;cursor:pointer}
 .cam{position:absolute;right:0;bottom:2px;width:46px;height:46px;border-radius:50%;background:#0f7a45;border:3px solid #fff;display:grid;place-items:center}.dp:focus-within{outline:3px solid #f59e0b;border-radius:50%}.mid{text-align:center}
-main[data-otab=home]>#shop,main[data-otab=offer]>#shop,main[data-otab=notify]>#shop{display:none}
 </style>
 <header>QUBEE</header><main><p id="msg" role="alert"></p><div id="app">Loading…</div></main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
@@ -90,7 +89,7 @@ async function render(){
     h+=`<div class="row">${esc(bs.find(b=>b.id===t.business_id)?.name||'')}<span class="n">${t.number}</span>${t.status}${t.status==='waiting'?`, ${n} ahead, about ${n*10} min`:''}<br>${live?btn('Cancel token','set',t.id,'cancelled'):''}</div>`}
    if(!mine.length)h+='<p>No tokens yet. Book one below.</p>';
    h+='<h2>Businesses</h2>'+(bs.filter(b=>b.status==='approved').map(b=>`<div class="row"><b>${esc(b.name)}</b><br>${b.category}<br>${btn('Book token','book',b.id)}</div>`).join('')||'<p>No approved businesses yet.</p>')}
-  if(me===run){document.body.className=p.role+(dash?' dash':'');document.querySelector('main').dataset.otab=dash?otab:'';if(app.dataset.h!==h||!app.querySelector('h2')){app.innerHTML=h;app.dataset.h=h}}
+  if(me===run){document.body.className=p.role;document.querySelector('main').dataset.otab=dash?otab:'';if(app.dataset.h!==h||!app.querySelector('h2')){app.innerHTML=h;app.dataset.h=h}}
  }catch(e){msg.textContent=e.message}
 }
 app.onclick=async e=>{const el=e.target.closest('button');if(!el)return;
@@ -114,4 +113,4 @@ db.auth.onAuthStateChange(()=>setTimeout(render));
 db.channel('q').on('postgres_changes',{event:'*',schema:'public',table:'tokens'},render).subscribe();
 setInterval(()=>{if(document.activeElement.tagName!=='INPUT'&&document.querySelector('.row'))render()},10000);
 }
-</script><script src="map.js"></script><script src="home-v13.js"></script><script src="extras.js"></script></html>
+</script><script src="map.js"></script><script src="home-v14.js"></script><script src="extras.js"></script></html>
