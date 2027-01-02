@@ -20,23 +20,52 @@ async function load(){
 }
 
 const today=()=>new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Kolkata'});
-async function tools(box){
- const {data:{session}}=await db.auth.getSession();if(!session)return;
- const own=await db.from('businesses').select().eq('owner',session.user.id).order('name');
- const x=own.data?.find(y=>String(y.id)===localStorage.getItem('biz'))||own.data?.[0];if(!x)return;
- const p=await db.from('qubee_plans').select().eq('business_id',String(x.id)).gte('until',today());
- if(p.error||!p.data.length){box.innerHTML='<p>🔒 Booking history, analytics and QR code unlock after you subscribe.</p>';return}
- const since=new Date(Date.now()-29*864e5).toLocaleDateString('en-CA',{timeZone:'Asia/Kolkata'});
- const t=await db.from('tokens').select().eq('business_id',x.id).gte('day',since).order('day',{ascending:false}).order('number').limit(1000);
- if(t.error){box.textContent=t.error.message;return}
- const n=s=>t.data.filter(y=>y.status===s).length;
- box.innerHTML=`<div class="qp"><b>Last 30 days: ${esc(x.name)}</b><br>Total tokens: ${t.data.length}<br>Served: ${n('done')}<br>Cancelled: ${n('cancelled')}<br>Skipped: ${n('skipped')}</div>
- <div class="qp"><details><summary><b>Customer booking history</b></summary>${t.data.map(y=>`<p>${esc(y.day)}, token ${esc(y.number)}, ${esc(y.status)}</p>`).join('')||'<p>No bookings yet.</p>'}</details></div>
+let tab='biz',pick=null;
+const ymd=ago=>new Date(Date.now()-ago*864e5).toLocaleDateString('en-CA',{timeZone:'Asia/Kolkata'});
+async function mine(){
+ const {data:{session}}=await db.auth.getSession();if(!session)return{list:[],plans:[]};
+ const o=await db.from('businesses').select().eq('owner',session.user.id).order('name');
+ if(o.error)throw o.error;
+ const p=await db.from('qubee_plans').select().in('business_id',o.data.map(x=>String(x.id))).gte('until',today());
+ if(p.error)throw p.error;
+ return{list:o.data,plans:p.data};
+}
+async function chart(el){
+ const {list,plans}=await mine(),paid=list.filter(x=>plans.some(p=>p.business_id===String(x.id)));
+ if(!paid.length){el.innerHTML='<div class="qp">🔒 The chart unlocks with the ₹999 or ₹2,999 plan.</div>';return}
+ const x=paid.find(y=>String(y.id)===(pick||localStorage.getItem('biz')))||paid[0];
+ let rows=[];
+ for(let from=0;;from+=1000){
+  const t=await db.from('tokens').select().eq('business_id',x.id).gte('day',ymd(29)).order('day',{ascending:false}).order('number').range(from,from+999);
+  if(t.error)throw t.error;rows=rows.concat(t.data);if(t.data.length<1000)break}
+ const days=[6,5,4,3,2,1,0].map(ymd),count=(d,done)=>rows.filter(r=>r.day===d&&(!done||r.status==='done')).length;
+ const max=Math.max(1,...days.map(d=>count(d)));
+ const bar=(v,c,px)=>`<div style="text-align:center;font-size:12px">${v}<div style="width:14px;height:${v*px}px;background:${c}"></div></div>`;
+ const now=rows.filter(r=>r.day>=ymd(6)).length,before=rows.filter(r=>r.day>=ymd(13)&&r.day<ymd(6)).length;
+ const growth=before?`${now>=before?'▲':'▼'} ${Math.abs(Math.round((now-before)*100/before))}% compared with the 7 days before`:'No earlier week to compare yet';
+ const done=rows.filter(r=>r.status==='done'),people=new Set(done.map(r=>r.customer_id).filter(Boolean)).size;
+ el.innerHTML=`<select>${paid.map(y=>`<option value="${esc(y.id)}" ${y===x?'selected':''}>${esc(y.name)}</option>`).join('')}</select>
+ <div class="qp"><b>Last 7 days</b><br><span style="color:#6d28d9">■</span> Tokens booked <span style="color:#059669">■</span> Completed
+ <div style="display:flex;justify-content:space-between;align-items:flex-end;margin-top:8px">${days.map(d=>`<div><div style="display:flex;align-items:flex-end;gap:2px">${bar(count(d),'#6d28d9',120/max)}${bar(count(d,1),'#059669',120/max)}</div><div style="font-size:11px;text-align:center">${d.slice(8)}/${d.slice(5,7)}</div></div>`).join('')}</div><p>${growth}</p></div>
+ <div class="qp"><b>Last 30 days</b><br>Tokens booked: ${rows.length}<br>Tokens completed: ${done.length}<br>Customers served: ${people}<br>Cancelled: ${rows.filter(r=>r.status==='cancelled').length}</div>
+ <div class="qp"><details><summary><b>Booking history</b></summary>${rows.map(r=>`<p>${esc(r.day)}, token ${esc(r.number)}, ${esc(r.status)}</p>`).join('')||'<p>No bookings yet.</p>'}</details></div>
  <div class="qp"><b>Scan to join the queue</b><div class="qr"></div></div>`;
- const link=location.origin+location.pathname+'?join='+encodeURIComponent(x.id),qr=box.querySelector('.qr');
+ el.querySelector('select').onchange=e=>{pick=e.target.value;open_(el.parentElement)};
+ const link=location.origin+location.pathname+'?join='+encodeURIComponent(x.id),qr=el.querySelector('.qr');
  const make=()=>new QRCode(qr,{text:link,width:220,height:220});
  if(window.QRCode)make();else{const j=document.createElement('script');j.src='https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js';j.onload=make;document.head.append(j)}
 }
+async function subs(el){
+ const {list,plans}=await mine();
+ el.innerHTML='<div class="qp"><b>Your subscription</b>'+(list.map(x=>{const p=plans.find(y=>y.business_id===String(x.id));return`<p>${esc(x.name)}: ${p?`${p.plan==='premium'?'Premium ₹2,999':'Growth ₹999'}, until ${esc(p.until)}`:'No plan'}</p>`}).join(''))+'</div>'+cards();
+}
+function open_(box){
+ box.dataset.qt=tab;
+ box.querySelectorAll('#qtabs button').forEach(k=>k.style.opacity=k.dataset.qt===tab?1:.55);
+ const el=box.querySelector('#qview');el.innerHTML=tab==='biz'?'':'<p>Loading…</p>';
+ if(tab!=='biz')(tab==='chart'?chart:subs)(el).catch(e=>el.textContent=e.message);
+}
+document.head.insertAdjacentHTML('beforeend','<style>#shop[data-qt=chart]>:not(#qtabs):not(#qview),#shop[data-qt=sub]>:not(#qtabs):not(#qview){display:none}#qview select{width:100%}</style>');
 const q=new URLSearchParams(location.search).get('join');
 if(q)sessionStorage.setItem('join',q);
 let asking=false;
@@ -56,9 +85,14 @@ async function join(){
 }
 async function draw(){
  const shop=document.getElementById('shop');
- if(shop&&!shop.querySelector('#qplans')&&shop.querySelector('h2')?.textContent==='My businesses')
-  shop.insertAdjacentHTML('beforeend',`<div id="qtools"></div><div id="qplans">${cards()}</div>`);
- const tb=shop?.querySelector('#qtools');if(tb&&!tb.dataset.on){tb.dataset.on=1;tools(tb)}
+ if(shop&&!shop.querySelector('#qtabs')){
+  if(shop.querySelector('h2')?.textContent==='My businesses'){
+   shop.insertAdjacentHTML('afterbegin','<div id="qtabs"><button data-qt="biz">🏪 Businesses</button> <button data-qt="chart">📊 Chart</button> <button data-qt="sub">👑 Subscription</button></div>');
+   shop.insertAdjacentHTML('beforeend','<div id="qview"></div>');
+   shop.querySelector('#qtabs').onclick=e=>{const k=e.target.closest('button');if(k){e.stopPropagation();tab=k.dataset.qt;open_(shop)}};
+   open_(shop);
+  }else delete shop.dataset.qt;
+ }
  join();
  if(!document.body.classList.contains('customer'))return;
  await load();
