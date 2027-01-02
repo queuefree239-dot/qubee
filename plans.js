@@ -114,6 +114,70 @@ function lockOffer(shop){
  i.dataset.q=1;i.disabled=true;i.placeholder='🔒 Offers need a paid plan';
  mine().then(({plans})=>{if(plans.length){i.disabled=false;i.placeholder='Offer (optional)'}}).catch(()=>delete i.dataset.q);
 }
+let booking=null,myName=null;
+async function booked(){
+ if(booking!==null||hidden())return;booking=false;
+ const {data:{session}}=await db.auth.getSession();if(!session){booking=null;return}
+ const r=await db.from('tokens').select('id').eq('customer_id',session.user.id).limit(1);
+ if(r.data?.length){try{localStorage.setItem('qfeat-off','1')}catch{}document.getElementById('qfeat')?.remove()}
+}
+function header(){
+ const top=document.querySelector('#home .top'),b=top?.querySelector('b small');if(!b)return;
+ const h=new Date().getHours(),hi=h<12?'Good morning':h<17?'Good afternoon':'Good evening';
+ const text=hi+(myName?', '+myName:'');if(b.textContent!==text)b.textContent=text;
+ if(myName===null){myName='';db.auth.getSession().then(async({data:{session}})=>{if(!session){myName=null;return}
+  const p=await db.from('profiles').select().eq('id',session.user.id).single();myName=p.data?.name||''})}
+ const bell=top.querySelector('[data-act=active]');
+ if(bell&&!top.querySelector('#qscan')){
+  const k=document.createElement('button');k.id='qscan';k.className='ic';k.textContent='📷';k.setAttribute('aria-label','Scan QR code');k.style.marginLeft='auto';
+  bell.style.marginLeft='0';bell.before(k);k.onclick=scan;
+ }
+}
+function lib(){return window.jsQR?Promise.resolve():new Promise((ok,no)=>{const j=document.createElement('script');j.src='https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js';j.onload=ok;j.onerror=no;document.head.append(j)})}
+async function notify(text){
+ try{if(Notification.permission!=='granted')return;
+  const r=await navigator.serviceWorker?.getRegistration();
+  if(r)await r.showNotification('QUBEE',{body:text,vibrate:[200,100,200]});else new Notification(text)}catch{}
+}
+async function scan(){
+ window.Notification?.requestPermission?.();
+ const o=document.createElement('div');o.style.cssText='position:fixed;inset:0;z-index:400;background:#111;color:#fff;padding:20px;text-align:center;overflow:auto';
+ o.innerHTML='<h2>Scan business QR</h2><video playsinline muted style="width:100%;max-width:420px;border-radius:16px"></video><p role="status">Point the camera at the QR code.</p><button>Close</button>';
+ document.body.append(o);
+ const v=o.querySelector('video'),say=t=>o.querySelector('[role=status]').textContent=t,close=o.querySelector('button');
+ let stream,on=true,booked_=false;
+ const stop=()=>{on=false;stream?.getTracks().forEach(t=>t.stop())};
+ close.onclick=()=>{stop();o.remove();if(booked_)location.reload()};
+ try{
+  await lib();
+  stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}});
+  if(!on)return stop();
+  v.srcObject=stream;await v.play();
+ }catch{say('Camera could not open. Allow camera permission and use Chrome.');return}
+ const c=document.createElement('canvas'),g=c.getContext('2d',{willReadFrequently:true});
+ const tick=async()=>{
+  if(!on)return;
+  if(v.videoWidth){
+   c.width=v.videoWidth;c.height=v.videoHeight;g.drawImage(v,0,0);
+   const code=jsQR(g.getImageData(0,0,c.width,c.height).data,c.width,c.height);
+   if(code){
+    let id=null;try{const u=new URL(code.data);if(u.origin===location.origin&&u.pathname===location.pathname)id=u.searchParams.get('join')}catch{}
+    if(id){
+     stop();v.remove();say('Booking your token…');
+     const r=await db.rpc('book',{b:id});if(r.error){say(r.error.message);return}
+     booked_=true;
+     const {data:{session}}=await db.auth.getSession();
+     const t=await db.from('tokens').select('number,businesses(name)').eq('customer_id',session.user.id).eq('business_id',id).eq('day',today()).order('number',{ascending:false}).limit(1);
+     const y=t.data?.[0],text=y?`Token ${y.number} booked at ${y.businesses?.name||'this business'}`:'Your token is booked';
+     say('✅ '+text);notify(text);close.textContent='OK';return;
+    }
+    say('This is not a QUBEE business QR code.');
+   }
+  }
+  setTimeout(tick,250);
+ };
+ tick();
+}
 async function draw(){
  lockOffer(document.getElementById('shop'));
  const shop=document.getElementById('shop');
@@ -127,6 +191,8 @@ async function draw(){
  }
  join();
  if(!document.body.classList.contains('customer'))return;
+ header();
+ await booked();
  await load();
  paidOnly();
  const home=document.getElementById('home'),hero=home?.querySelector('.hero');
